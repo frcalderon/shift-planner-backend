@@ -59,8 +59,11 @@ The API is versioned by path (`/api/v1`).
 
 - Swagger UI: http://localhost:8080/swagger-ui/index.html (serves the spec above; `/v3/api-docs` is disabled).
 - Stores: `GET/POST /api/v1/stores` (paginated list with `page` and `size`), `GET/PUT/DELETE /api/v1/stores/{id}`.
+- Employees: `GET/POST /api/v1/employees` (same pagination, ordered by `name`), `GET/PUT/DELETE /api/v1/employees/{id}`.
+  `email` is unique ignoring letter case (`409` with `code` `EMPLOYEE_EMAIL_TAKEN`); `defaultContractedHours` is
+  required, from 0 to 168 with at most 2 decimals, and is returned with 2 decimals.
 - Errors are `application/problem+json`; see [Errors](#errors).
-- Updates and deletes use optimistic concurrency: every store response carries its `version`, and
+- Updates and deletes use optimistic concurrency: every store and employee response carries its `version`, and
   `PUT`/`DELETE` require `If-Match` with that number (`428` if missing, `400` if it is not a non-negative integer,
   `412` if it does not match the current version). There are no `ETag` or `Location` headers.
 - Store ids are UUID v7, assigned by Hibernate when the store is persisted.
@@ -80,7 +83,7 @@ client-facing domain message.
 | 405 | Method not supported for the route (with an `Allow` header) |
 | 406 | The `Accept` header cannot be satisfied |
 | 409 | A business rule was violated. Includes `code` |
-| 412 / 428 | `If-Match` version mismatch / missing (see Stores) |
+| 412 / 428 | `If-Match` version mismatch / missing (see Stores and Employees) |
 | 415 | `Content-Type` not supported |
 | 500 | Unexpected error; `detail` is always `An unexpected error occurred.` |
 
