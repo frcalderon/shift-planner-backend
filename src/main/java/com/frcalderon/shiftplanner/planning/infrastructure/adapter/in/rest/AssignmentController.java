@@ -8,10 +8,12 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.frcalderon.shiftplanner.planning.application.usecase.CreateAssignmentUseCase;
 import com.frcalderon.shiftplanner.planning.application.usecase.DeleteAssignmentUseCase;
+import com.frcalderon.shiftplanner.planning.application.usecase.GetAssignmentHoursUseCase;
 import com.frcalderon.shiftplanner.planning.application.usecase.ListWeekAssignmentsUseCase;
 import com.frcalderon.shiftplanner.planning.application.usecase.UpdateAssignmentUseCase;
 import com.frcalderon.shiftplanner.shared.domain.IsoWeek;
 import com.frcalderon.shiftplanner.shared.infrastructure.adapter.in.rest.v1.api.AssignmentsApi;
+import com.frcalderon.shiftplanner.shared.infrastructure.adapter.in.rest.v1.model.AssignmentHours;
 import com.frcalderon.shiftplanner.shared.infrastructure.adapter.in.rest.v1.model.AssignmentList;
 import com.frcalderon.shiftplanner.shared.infrastructure.adapter.in.rest.v1.model.AssignmentRequest;
 import com.frcalderon.shiftplanner.shared.infrastructure.adapter.in.rest.v1.model.AssignmentResponse;
@@ -24,15 +26,18 @@ class AssignmentController implements AssignmentsApi {
 	private final ListWeekAssignmentsUseCase listWeekAssignmentsUseCase;
 	private final UpdateAssignmentUseCase updateAssignmentUseCase;
 	private final DeleteAssignmentUseCase deleteAssignmentUseCase;
+	private final GetAssignmentHoursUseCase getAssignmentHoursUseCase;
 	private final PlanningRestMapper mapper;
 
 	AssignmentController(CreateAssignmentUseCase createAssignmentUseCase,
 			ListWeekAssignmentsUseCase listWeekAssignmentsUseCase, UpdateAssignmentUseCase updateAssignmentUseCase,
-			DeleteAssignmentUseCase deleteAssignmentUseCase, PlanningRestMapper mapper) {
+			DeleteAssignmentUseCase deleteAssignmentUseCase, GetAssignmentHoursUseCase getAssignmentHoursUseCase,
+			PlanningRestMapper mapper) {
 		this.createAssignmentUseCase = createAssignmentUseCase;
 		this.listWeekAssignmentsUseCase = listWeekAssignmentsUseCase;
 		this.updateAssignmentUseCase = updateAssignmentUseCase;
 		this.deleteAssignmentUseCase = deleteAssignmentUseCase;
+		this.getAssignmentHoursUseCase = getAssignmentHoursUseCase;
 		this.mapper = mapper;
 	}
 
@@ -62,6 +67,11 @@ class AssignmentController implements AssignmentsApi {
 	public ResponseEntity<Void> deleteAssignment(UUID id, Long ifMatch) {
 		deleteAssignmentUseCase.delete(id, ifMatch);
 		return ResponseEntity.noContent().build();
+	}
+
+	@Override
+	public ResponseEntity<AssignmentHours> getAssignmentHours(UUID assignmentId) {
+		return ResponseEntity.ok(mapper.toHoursResponse(getAssignmentHoursUseCase.get(assignmentId)));
 	}
 
 }
