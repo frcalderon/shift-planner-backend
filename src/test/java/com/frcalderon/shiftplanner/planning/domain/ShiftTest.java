@@ -53,6 +53,20 @@ class ShiftTest {
 	}
 
 	@Test
+	void overlapsOnlyWhenTheHalfOpenIntervalsIntersectOnTheSameDay() {
+		var base = shift(DayOfWeek.MONDAY, LocalTime.of(10, 0), LocalTime.of(14, 0));
+
+		assertThat(base.overlaps(shift(DayOfWeek.MONDAY, LocalTime.of(12, 0), LocalTime.of(16, 0)))).isTrue();
+		assertThat(base.overlaps(shift(DayOfWeek.MONDAY, LocalTime.of(8, 0), LocalTime.of(10, 15)))).isTrue();
+		assertThat(base.overlaps(shift(DayOfWeek.MONDAY, LocalTime.of(11, 0), LocalTime.of(12, 0)))).isTrue();
+		assertThat(base.overlaps(shift(DayOfWeek.MONDAY, LocalTime.of(8, 0), LocalTime.of(20, 0)))).isTrue();
+		assertThat(base.overlaps(shift(DayOfWeek.MONDAY, LocalTime.of(10, 0), LocalTime.of(14, 0)))).isTrue();
+		assertThat(base.overlaps(shift(DayOfWeek.MONDAY, LocalTime.of(14, 0), LocalTime.of(18, 0)))).isFalse();
+		assertThat(base.overlaps(shift(DayOfWeek.MONDAY, LocalTime.of(6, 0), LocalTime.of(10, 0)))).isFalse();
+		assertThat(base.overlaps(shift(DayOfWeek.TUESDAY, LocalTime.of(10, 0), LocalTime.of(14, 0)))).isFalse();
+	}
+
+	@Test
 	void durationIsInMinutes() {
 		assertThat(shift(DayOfWeek.MONDAY, LocalTime.of(9, 45), LocalTime.of(14, 0)).durationMinutes())
 				.isEqualTo(255);

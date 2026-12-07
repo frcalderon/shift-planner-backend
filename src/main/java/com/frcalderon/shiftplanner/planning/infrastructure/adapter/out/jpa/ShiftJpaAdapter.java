@@ -11,6 +11,7 @@ import org.springframework.stereotype.Component;
 import com.frcalderon.shiftplanner.planning.domain.Shift;
 import com.frcalderon.shiftplanner.planning.domain.exception.AssignmentNotFoundException;
 import com.frcalderon.shiftplanner.planning.domain.repository.ShiftRepository;
+import com.frcalderon.shiftplanner.shared.domain.IsoWeek;
 import com.frcalderon.shiftplanner.shared.infrastructure.adapter.out.jpa.ConstraintViolations;
 
 @Component
@@ -56,6 +57,12 @@ class ShiftJpaAdapter implements ShiftRepository {
 			return List.of();
 		}
 		return repository.findByAssignmentIdInOrderByAssignmentIdAscDayOfWeekAscStartTimeAscIdAsc(assignmentIds).stream()
+				.map(mapper::toDomain).toList();
+	}
+
+	@Override
+	public List<Shift> findByEmployeeAndWeek(UUID employeeId, IsoWeek week) {
+		return repository.findByEmployeeAndWeek(employeeId, week.year(), (short) week.week()).stream()
 				.map(mapper::toDomain).toList();
 	}
 

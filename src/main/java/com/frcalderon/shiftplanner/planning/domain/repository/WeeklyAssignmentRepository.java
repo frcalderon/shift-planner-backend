@@ -17,6 +17,8 @@ public interface WeeklyAssignmentRepository {
 
 	boolean existsByStoreAndEmployeeAndWeek(UUID storeId, UUID employeeId, IsoWeek week);
 
+	void lockByEmployeeAndWeek(UUID employeeId, IsoWeek week);
+
 	void delete(WeeklyAssignment assignment);
 
 }
