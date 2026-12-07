@@ -10,6 +10,8 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -52,6 +54,7 @@ class ShiftOverlapConcurrencyIT {
 			var storeId = id(client.post().uri("/api/v1/stores").contentType(MediaType.APPLICATION_JSON)
 					.body("{\"name\":\"" + name + "\"}").exchange().expectStatus().isCreated().expectBody()
 					.returnResult().getResponseBodyContent());
+			openAllWeek(storeId);
 			assignmentIds.add(id(client.post().uri("/api/v1/stores/" + storeId + "/weeks/2026/43/assignments")
 					.contentType(MediaType.APPLICATION_JSON).body("{\"employeeId\":\"" + employeeId + "\"}")
 					.exchange().expectStatus().isCreated().expectBody().returnResult().getResponseBodyContent()));
@@ -84,6 +87,19 @@ class ShiftOverlapConcurrencyIT {
 		assertThat(statuses).filteredOn(status -> status == 201).hasSize(1);
 		assertThat(statuses).filteredOn(status -> status == 409).hasSize(PARALLEL_REQUESTS - 1);
 		assertThat(jdbc.queryForObject("select count(*) from shifts", Integer.class)).isEqualTo(1);
+	}
+
+	private void setDefaultHours(String store, String opensAt, String closesAt, int closedDay) {
+		var days = IntStream.rangeClosed(1, 7).mapToObj(d -> d == closedDay
+				? "{\"dayOfWeek\":%d,\"closed\":true}".formatted(d)
+				: "{\"dayOfWeek\":%d,\"closed\":false,\"opensAt\":\"%s\",\"closesAt\":\"%s\"}"
+						.formatted(d, opensAt, closesAt)).collect(Collectors.joining(","));
+		client.put().uri("/api/v1/stores/" + store + "/default-hours").contentType(MediaType.APPLICATION_JSON)
+				.body("{\"days\":[" + days + "]}").exchange().expectStatus().isOk();
+	}
+
+	private void openAllWeek(String store) {
+		setDefaultHours(store, "00:00", "23:45", 0);
 	}
 
 	private static String id(byte[] body) {

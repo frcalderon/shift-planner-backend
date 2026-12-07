@@ -5,13 +5,17 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 import java.math.BigDecimal;
 import java.time.DayOfWeek;
 import java.time.LocalTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -19,13 +23,23 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.frcalderon.shiftplanner.planning.domain.Shift;
 import com.frcalderon.shiftplanner.planning.domain.WeeklyAssignment;
+import com.frcalderon.shiftplanner.planning.domain.exception.ShiftOutsideStoreHoursException;
 import com.frcalderon.shiftplanner.planning.domain.exception.ShiftOverlapException;
+import com.frcalderon.shiftplanner.planning.domain.exception.StoreClosedException;
 import com.frcalderon.shiftplanner.planning.domain.repository.ShiftRepository;
 import com.frcalderon.shiftplanner.planning.domain.repository.WeeklyAssignmentRepository;
+import com.frcalderon.shiftplanner.schedule.application.service.StoreScheduleResolver;
+import com.frcalderon.shiftplanner.schedule.domain.DayHours;
+import com.frcalderon.shiftplanner.schedule.domain.EffectiveSchedule;
+import com.frcalderon.shiftplanner.schedule.domain.EffectiveSchedule.Source;
+import com.frcalderon.shiftplanner.schedule.domain.WeeklyHours;
 import com.frcalderon.shiftplanner.shared.domain.IsoWeek;
 
 @ExtendWith(MockitoExtension.class)
 class ShiftRulesTest {
+
+	@Mock
+	private StoreScheduleResolver schedules;
 
 	@Mock
 	private ShiftRepository shifts;
@@ -37,8 +51,23 @@ class ShiftRulesTest {
 	private final WeeklyAssignment assignment = new WeeklyAssignment(UUID.randomUUID(), UUID.randomUUID(),
 			UUID.randomUUID(), week, BigDecimal.TEN, null);
 
+	@BeforeEach
+	void storeIsOpenAllDay() {
+		givenSchedule(Source.DEFAULT, null);
+	}
+
+	private void givenSchedule(Source source, DayHours monday) {
+		var days = new ArrayList<DayHours>();
+		for (var day : DayOfWeek.values()) {
+			days.add(day == DayOfWeek.MONDAY && monday != null ? monday
+					: DayHours.open(day, LocalTime.MIDNIGHT, LocalTime.of(23, 45)));
+		}
+		lenient().when(schedules.resolve(assignment.storeId(), week))
+				.thenReturn(new EffectiveSchedule(week, source, new WeeklyHours(days)));
+	}
+
 	private ShiftRules rules() {
-		return new ShiftRules(shifts, assignments);
+		return new ShiftRules(schedules, shifts, assignments);
 	}
 
 	private Shift shift(UUID id, UUID assignmentId, DayOfWeek day, int startHour, int endHour) {
@@ -51,6 +80,52 @@ class ShiftRulesTest {
 
 	private Shift existing(DayOfWeek day, int startHour, int endHour) {
 		return shift(UUID.randomUUID(), UUID.randomUUID(), day, startHour, endHour);
+	}
+
+	@Test
+	void closedDayIsRejectedWithTheDayAndNoLock() {
+		givenSchedule(Source.OVERRIDE, DayHours.closed(DayOfWeek.MONDAY));
+
+		assertThatThrownBy(() -> rules().check(assignment, candidate(DayOfWeek.MONDAY, 10, 14)))
+				.isInstanceOfSatisfying(StoreClosedException.class, ex -> {
+					assertThat(ex.code()).isEqualTo("STORE_CLOSED");
+					assertThat(ex.properties()).containsEntry("dayOfWeek", 1);
+				});
+		verifyNoInteractions(assignments, shifts);
+	}
+
+	@Test
+	void shiftOutsideTheHoursIsRejectedForOverrideAndDefaultSchedules() {
+		for (var source : Source.values()) {
+			givenSchedule(source, DayHours.open(DayOfWeek.MONDAY, LocalTime.of(9, 0), LocalTime.of(21, 0)));
+
+			for (var shift : List.of(candidate(DayOfWeek.MONDAY, 8, 12), candidate(DayOfWeek.MONDAY, 18, 22))) {
+				assertThatThrownBy(() -> rules().check(assignment, shift))
+						.isInstanceOfSatisfying(ShiftOutsideStoreHoursException.class, ex -> {
+							assertThat(ex.code()).isEqualTo("SHIFT_OUTSIDE_STORE_HOURS");
+							assertThat(ex.properties()).containsEntry("dayOfWeek", 1)
+									.containsEntry("opensAt", "09:00").containsEntry("closesAt", "21:00");
+						});
+			}
+		}
+		verifyNoInteractions(assignments, shifts);
+	}
+
+	@Test
+	void shiftsExactlyOnTheOpeningAndClosingTimesAreAllowed() {
+		givenSchedule(Source.DEFAULT, DayHours.open(DayOfWeek.MONDAY, LocalTime.of(9, 0), LocalTime.of(21, 0)));
+		given(shifts.findByEmployeeAndWeek(assignment.employeeId(), week)).willReturn(List.of());
+
+		assertThatCode(() -> rules().check(assignment, candidate(DayOfWeek.MONDAY, 9, 21))).doesNotThrowAnyException();
+	}
+
+	@Test
+	void storeHoursAreCheckedBeforeOverlap() {
+		givenSchedule(Source.DEFAULT, DayHours.open(DayOfWeek.MONDAY, LocalTime.of(9, 0), LocalTime.of(21, 0)));
+
+		assertThatThrownBy(() -> rules().check(assignment, candidate(DayOfWeek.MONDAY, 7, 10)))
+				.isInstanceOf(ShiftOutsideStoreHoursException.class);
+		verifyNoInteractions(shifts);
 	}
 
 	@Test

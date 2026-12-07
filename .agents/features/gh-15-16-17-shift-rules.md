@@ -37,7 +37,7 @@ fuera de horas (#17). Una fase, rama y PR por issue, en orden 15 -> 16 -> 17 (ca
 ## Criterios de aceptación
 - [x] #15: solape (mismo empleado, misma semana ISO y dia, todas las tiendas, `[start,end)`) -> 409 `SHIFT_OVERLAP` con id del turno en conflicto.
 - [x] #15: tests unitarios de solape, contenido, bordes que se tocan, otro dia, otro empleado y auto-edicion.
-- [ ] #16: dia cerrado -> 409 `STORE_CLOSED`; fuera de horas -> 409 `SHIFT_OUTSIDE_STORE_HOURS`; tests con horario override y por defecto.
+- [x] #16: dia cerrado -> 409 `STORE_CLOSED`; fuera de horas -> 409 `SHIFT_OUTSIDE_STORE_HOURS`; tests con horario override y por defecto.
 - [ ] #17: reducir horas (defecto, override o borrado de override) con turnos en conflicto -> 409 `SCHEDULE_CONFLICTS_WITH_SHIFTS` con la lista; sin conflicto -> 200; ITs.
 - [ ] `ArchitectureTest` en verde (sin ciclos), `./mvnw verify` en verde, sin `TODO(#15|#16|#17)` restantes.
 
@@ -71,9 +71,9 @@ fuera de horas (#17). Una fase, rama y PR por issue, en orden 15 -> 16 -> 17 (ca
 - Riesgo: low-medium (dependencia planning -> schedule, orden de reglas)
 - Ficheros previstos: `schedule/domain/DayHours` (`contains`) y/o `WeeklyHours` (busqueda por dia, si no existe); `planning/domain/exception/StoreClosedException`, `ShiftOutsideStoreHoursException`; `ShiftRules` (inyecta `StoreScheduleResolver`); spec OpenAPI (409 nuevos); quitar `TODO(#16)`.
 - Tests: unitarios con `EffectiveSchedule` override y DEFAULT (cerrado, antes de apertura, despues de cierre, bordes exactos permitidos, sin horario por defecto = todo cerrado -> `STORE_CLOSED`); `DayHoursTest`; `ShiftApiIT` con horarios reales (override gana al defecto); caso de uso con mocks; ITs previos de #14 se adaptan sembrando horario.
-- [ ] Reglas y excepciones
-- [ ] Ajustar fixtures de ITs/slices existentes a un horario valido
-- [ ] Spec OpenAPI actualizada
+- [x] Reglas y excepciones
+- [x] Ajustar fixtures de ITs/slices existentes a un horario valido
+- [x] Spec OpenAPI actualizada
 - Hecho: `./mvnw verify` verde, ArchUnit verde, PR con `Closes #16`.
 
 ### Fase 3 — #17 cambios de horario con turnos (rama `feature/GH-17-schedule-change-guard`)
@@ -111,3 +111,11 @@ fuera de horas (#17). Una fase, rama y PR por issue, en orden 15 -> 16 -> 17 (ca
 - Corrección única: timeout de 30 s en `ShiftOverlapConcurrencyIT`; ejemplo `ConflictProblem` con el detail real e `id`; precedencia 409 antes que 412 documentada en el PUT. Candidato final `3b93d6a1fe66e13a`.
 - Tests: 414 unit + 212 IT (el IT de concurrencia falla sin el bloqueo).
 - Rebasado sobre develop `8c8d1de` (#18): conflictos none; candidato `4a0df6ec451dc0ef`; tests 426 unit + 217 IT.
+- 2026-12-07 — fase 2 (#16 horario de tienda) implementada en `feature/GH-16-shift-store-hours`; `./mvnw clean verify` verde (sin commit). Una sola respuesta 409 `ShiftRuleViolation` (STORE_CLOSED, SHIFT_OUTSIDE_STORE_HOURS, SHIFT_OVERLAP) porque OpenAPI admite una referencia por codigo de estado.
+
+## Recibo de revisión — fase 2 (#16)
+- Candidato `11f09ecaea58d25e` (base `bd8a777`), revisión sonnet riesgo medium: approved-with-notes, sin bloqueantes; sin corrección.
+- Verificado: resolver con tienda y semana de la asignación (override > default > cerrado), bordes inclusivos, horario antes que solape (sin bloqueo si falla), extras escalares, renombre `ShiftOverlap` → `ShiftRuleViolation` sin impacto en el wire format.
+- El revisor dudó de que existiera la regla de ciclos: el orquestador comprobó `contextsAreFreeOfCycles` en `ArchitectureTest`; bordes cubiertos en `ShiftApiIT.closedDayAndOutsideHoursAreRejectedAndEdgesAreAllowed`.
+- Tests: 434 unit + 220 IT. Pendiente al rebasar sobre #19: abrir las tiendas en los fixtures de `WeekOverviewApiIT`.
+- Rebasado sobre develop `ba48222` (#19): conflictos none; fixtures adaptados WeekOverviewApiIT; candidato `6532b8aa971a4c40`; tests 448 unit + 226 IT.

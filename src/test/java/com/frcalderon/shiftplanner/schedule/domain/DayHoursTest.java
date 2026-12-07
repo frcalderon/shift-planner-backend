@@ -20,6 +20,17 @@ class DayHoursTest {
 	}
 
 	@Test
+	void containsIsInclusiveAtBothEdgesAndFalseOutsideOrWhenClosed() {
+		var day = DayHours.open(DayOfWeek.MONDAY, LocalTime.of(9, 0), LocalTime.of(21, 0));
+
+		assertThat(day.contains(LocalTime.of(9, 0), LocalTime.of(21, 0))).isTrue();
+		assertThat(day.contains(LocalTime.of(10, 0), LocalTime.of(12, 0))).isTrue();
+		assertThat(day.contains(LocalTime.of(8, 45), LocalTime.of(12, 0))).isFalse();
+		assertThat(day.contains(LocalTime.of(18, 0), LocalTime.of(21, 15))).isFalse();
+		assertThat(DayHours.closed(DayOfWeek.MONDAY).contains(LocalTime.of(10, 0), LocalTime.of(12, 0))).isFalse();
+	}
+
+	@Test
 	void acceptsOpenDayOnTheGrid() {
 		var day = DayHours.open(DayOfWeek.MONDAY, LocalTime.of(9, 0), LocalTime.of(23, 45));
 

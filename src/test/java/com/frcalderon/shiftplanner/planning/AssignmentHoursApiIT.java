@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.UUID;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -41,6 +43,7 @@ class AssignmentHoursApiIT {
 		storeId = id(client.post().uri("/api/v1/stores").contentType(MediaType.APPLICATION_JSON)
 				.body("{\"name\":\"Centro\"}").exchange().expectStatus().isCreated().expectBody()
 				.returnResult().getResponseBodyContent());
+		openAllWeek(storeId);
 	}
 
 	@Test
@@ -119,6 +122,19 @@ class AssignmentHoursApiIT {
 		client.post().uri("/api/v1/shifts").contentType(MediaType.APPLICATION_JSON)
 				.body("{\"assignmentId\":\"" + assignment + "\",\"dayOfWeek\":" + day + ",\"startTime\":\"" + start
 						+ "\",\"endTime\":\"" + end + "\"}").exchange().expectStatus().isCreated();
+	}
+
+	private void setDefaultHours(String store, String opensAt, String closesAt, int closedDay) {
+		var days = IntStream.rangeClosed(1, 7).mapToObj(d -> d == closedDay
+				? "{\"dayOfWeek\":%d,\"closed\":true}".formatted(d)
+				: "{\"dayOfWeek\":%d,\"closed\":false,\"opensAt\":\"%s\",\"closesAt\":\"%s\"}"
+						.formatted(d, opensAt, closesAt)).collect(Collectors.joining(","));
+		client.put().uri("/api/v1/stores/" + store + "/default-hours").contentType(MediaType.APPLICATION_JSON)
+				.body("{\"days\":[" + days + "]}").exchange().expectStatus().isOk();
+	}
+
+	private void openAllWeek(String store) {
+		setDefaultHours(store, "00:00", "23:45", 0);
 	}
 
 	private static String id(byte[] body) {
