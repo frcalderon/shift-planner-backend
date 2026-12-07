@@ -108,6 +108,9 @@ com.frcalderon.shiftplanner
   `truncate table stores cascade`). Los horarios se reemplazan completos (7 días) con upsert nativo ordenado, sin
   `If-Match` (gana el último). Horas `HH:mm` ↔ `LocalTime` en el mapper REST, rejilla de 15 min y `opensAt < closesAt` en
   el dominio (`DayHours`).
+  Otros contextos que necesiten el horario de una tienda en una semana (p. ej. validar turnos) usan
+  `schedule/application/service/StoreScheduleResolver` (`resolve(storeId, IsoWeek)` → override si existe, si no el
+  defecto; no comprueba que la tienda exista), nunca los repositorios de `schedule`.
 - Mensajes de error siempre en inglés, sin depender de `Accept-Language` ni del locale de la JVM
   (`spring.web.locale-resolver: fixed` + `spring.web.locale: en`); el frontend traduce a partir de `code`.
 - Persistencia JPA: el puerto expone un único `save`; el adapter mapea el dominio completo (auditoría con `version`)
