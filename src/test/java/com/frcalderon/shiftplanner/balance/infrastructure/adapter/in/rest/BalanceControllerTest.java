@@ -1,8 +1,11 @@
 package com.frcalderon.shiftplanner.balance.infrastructure.adapter.in.rest;
 
 import static com.frcalderon.shiftplanner.TestJwts.admin;
+import static com.frcalderon.shiftplanner.TestJwts.manager;
+import static com.frcalderon.shiftplanner.TestJwts.withoutKnownRoles;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -173,8 +176,8 @@ class BalanceControllerTest {
 
 	@Test
 	void fromAfterToReturns400() {
-		given(listMovements.list(any(), any(), any(), any(), org.mockito.ArgumentMatchers.anyInt(),
-				org.mockito.ArgumentMatchers.anyInt()))
+		given(listMovements.list(any(), any(), any(), any(), anyInt(),
+				anyInt()))
 				.willThrow(new InvalidBalanceMovementException("from", "InvalidRange", "from must not be after to"));
 
 		var result = get("?from=2026-10-02&to=2026-10-01");
@@ -184,8 +187,8 @@ class BalanceControllerTest {
 
 	@Test
 	void listOfUnknownEmployeeReturns404() {
-		given(listMovements.list(any(), any(), any(), any(), org.mockito.ArgumentMatchers.anyInt(),
-				org.mockito.ArgumentMatchers.anyInt())).willThrow(new EmployeeNotFoundException(employeeId));
+		given(listMovements.list(any(), any(), any(), any(), anyInt(),
+				anyInt())).willThrow(new EmployeeNotFoundException(employeeId));
 
 		assertThat(get("")).hasStatus(404).hasContentType(PROBLEM_JSON);
 	}
@@ -196,6 +199,30 @@ class BalanceControllerTest {
 
 		assertThat(result).hasStatus(401).hasContentType("application/problem+json")
 				.hasHeader("WWW-Authenticate", "Bearer");
+	}
+
+	@Test
+	void managerCannotCreateAdjustments() {
+		var result = mvc.post().with(manager()).uri("/api/v1/employees/{id}/balance/adjustments", employeeId).contentType(MediaType.APPLICATION_JSON).content("{\"hours\":3.5,\"reason\":\"Extra\"}").exchange();
+
+		assertThat(result).hasStatus(403).hasContentType("application/problem+json");
+		verifyNoInteractions(createAdjustment);
+	}
+
+	@Test
+	void userWithoutKnownRolesCannotReadMovements() {
+		var result = mvc.get().with(withoutKnownRoles()).uri("/api/v1/employees/{id}/balance/movements", employeeId).exchange();
+
+		assertThat(result).hasStatus(403).hasContentType("application/problem+json");
+		verifyNoInteractions(listMovements);
+	}
+
+	@Test
+	void managerPassesTheRoleCheckOnTheMovementsHistory() {
+		var status = mvc.get().with(manager()).uri("/api/v1/employees/{id}/balance/movements", employeeId).exchange()
+				.getResponse().getStatus();
+
+		assertThat(status).isNotIn(401, 403);
 	}
 
 }

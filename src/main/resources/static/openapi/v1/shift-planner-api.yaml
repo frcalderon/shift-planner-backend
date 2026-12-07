@@ -49,6 +49,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalServerError'
     post:
@@ -78,6 +80,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalServerError'
   /stores/{id}:
@@ -103,6 +107,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalServerError'
     put:
@@ -144,6 +150,8 @@ paths:
           $ref: '#/components/responses/PreconditionRequired'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalServerError'
     delete:
@@ -170,6 +178,8 @@ paths:
           $ref: '#/components/responses/PreconditionRequired'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalServerError'
   /employees:
@@ -194,6 +204,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalServerError'
     post:
@@ -228,6 +240,8 @@ paths:
           $ref: '#/components/responses/EmployeeEmailTaken'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalServerError'
   /employees/{id}:
@@ -253,6 +267,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalServerError'
     put:
@@ -297,6 +313,8 @@ paths:
           $ref: '#/components/responses/PreconditionRequired'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalServerError'
     delete:
@@ -324,6 +342,8 @@ paths:
           $ref: '#/components/responses/PreconditionRequired'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalServerError'
   /stores/{storeId}/default-hours:
@@ -351,6 +371,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalServerError'
     put:
@@ -391,6 +413,8 @@ paths:
           $ref: '#/components/responses/ScheduleConflictsWithShifts'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalServerError'
   /stores/{storeId}/schedules/{year}/{week}:
@@ -420,6 +444,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalServerError'
     put:
@@ -458,6 +484,8 @@ paths:
           $ref: '#/components/responses/WeekScheduleConflict'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalServerError'
     delete:
@@ -479,6 +507,8 @@ paths:
           $ref: '#/components/responses/WeekScheduleConflict'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalServerError'
   /stores/{storeId}/weeks/{year}/{week}/effective-schedule:
@@ -509,6 +539,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalServerError'
   /stores/{storeId}/weeks/{year}/{week}:
@@ -544,6 +576,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalServerError'
   /stores/{storeId}/weeks/{year}/{week}/close:
@@ -601,6 +635,8 @@ paths:
                   $ref: '#/components/examples/WeekAlreadyClosedProblem'
                 notEnded:
                   $ref: '#/components/examples/WeekNotEndedProblem'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalServerError'
   /employees/{employeeId}/balance/adjustments:
@@ -648,6 +684,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalServerError'
   /stores/{storeId}/weeks/{year}/{week}/assignments:
@@ -678,6 +716,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalServerError'
     post:
@@ -715,6 +755,8 @@ paths:
           $ref: '#/components/responses/EmployeeAlreadyAssigned'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalServerError'
   /assignments/{id}:
@@ -760,6 +802,8 @@ paths:
           $ref: '#/components/responses/PreconditionRequired'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalServerError'
     delete:
@@ -786,6 +830,8 @@ paths:
           $ref: '#/components/responses/PreconditionRequired'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalServerError'
   /employees/{employeeId}/balance/movements:
@@ -848,6 +894,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalServerError'
   /assignments/{assignmentId}/shifts:
@@ -874,6 +922,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalServerError'
   /shifts:
@@ -913,6 +963,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/ShiftRuleViolation'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalServerError'
   /shifts/{id}:
@@ -938,6 +990,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalServerError'
     put:
@@ -982,6 +1036,8 @@ paths:
           $ref: '#/components/responses/PreconditionFailed'
         '428':
           $ref: '#/components/responses/PreconditionRequired'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalServerError'
     delete:
@@ -1006,6 +1062,8 @@ paths:
           $ref: '#/components/responses/PreconditionFailed'
         '428':
           $ref: '#/components/responses/PreconditionRequired'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalServerError'
   /assignments/{assignmentId}/hours:
@@ -1035,6 +1093,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalServerError'
 components:
@@ -1381,6 +1441,18 @@ components:
           examples:
             unauthorized:
               $ref: '#/components/examples/UnauthorizedProblem'
+    Forbidden:
+      description: >-
+        The token is valid but the user lacks the required role: `ADMIN` or `MANAGER` for every operation, and
+        `ADMIN` only for creating, updating and deleting stores and employees, closing a week and creating balance
+        adjustments.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+          examples:
+            forbidden:
+              $ref: '#/components/examples/ForbiddenProblem'
     InternalServerError:
       description: Unexpected error; the body never includes internal details
       content:
@@ -2456,6 +2528,14 @@ components:
         title: Unauthorized
         status: 401
         detail: Authentication is required to access this resource.
+        instance: /api/v1/stores
+    ForbiddenProblem:
+      summary: Missing role
+      value:
+        type: about:blank
+        title: Forbidden
+        status: 403
+        detail: You do not have permission to access this resource.
         instance: /api/v1/stores
     InternalServerErrorProblem:
       summary: Unexpected error

@@ -9,8 +9,10 @@ import com.frcalderon.shiftplanner.schedule.application.usecase.GetEffectiveSche
 import com.frcalderon.shiftplanner.shared.domain.IsoWeek;
 import com.frcalderon.shiftplanner.shared.infrastructure.adapter.in.rest.v1.api.EffectiveScheduleApi;
 import com.frcalderon.shiftplanner.shared.infrastructure.adapter.in.rest.v1.model.EffectiveScheduleResponse;
+import com.frcalderon.shiftplanner.shared.infrastructure.security.AdminOrManager;
 
 @RestController
+@AdminOrManager
 class EffectiveScheduleController implements EffectiveScheduleApi {
 
 	private final GetEffectiveScheduleUseCase getEffectiveScheduleUseCase;

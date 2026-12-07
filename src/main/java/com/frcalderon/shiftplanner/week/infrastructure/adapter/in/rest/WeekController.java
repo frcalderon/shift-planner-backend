@@ -10,10 +10,13 @@ import com.frcalderon.shiftplanner.shared.domain.IsoWeek;
 import com.frcalderon.shiftplanner.shared.infrastructure.adapter.in.rest.v1.api.WeeksApi;
 import com.frcalderon.shiftplanner.shared.infrastructure.adapter.in.rest.v1.model.WeekClosureResponse;
 import com.frcalderon.shiftplanner.shared.infrastructure.adapter.in.rest.v1.model.WeekOverviewResponse;
+import com.frcalderon.shiftplanner.shared.infrastructure.security.AdminOnly;
+import com.frcalderon.shiftplanner.shared.infrastructure.security.AdminOrManager;
 import com.frcalderon.shiftplanner.week.application.usecase.CloseWeekUseCase;
 import com.frcalderon.shiftplanner.week.application.usecase.GetWeekOverviewUseCase;
 
 @RestController
+@AdminOrManager
 class WeekController implements WeeksApi {
 
 	private final GetWeekOverviewUseCase getWeekOverviewUseCase;
@@ -33,6 +36,7 @@ class WeekController implements WeeksApi {
 	}
 
 	@Override
+	@AdminOnly
 	public ResponseEntity<WeekClosureResponse> closeWeek(UUID storeId, Integer year, Integer week) {
 		return ResponseEntity.status(HttpStatus.CREATED)
 				.body(mapper.toResponse(closeWeekUseCase.close(storeId, new IsoWeek(year, week))));

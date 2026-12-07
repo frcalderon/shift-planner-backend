@@ -94,8 +94,9 @@ class SecurityIT {
 	}
 
 	@Test
-	void tokenWithoutKnownRolesIsStillAuthenticated() {
-		get(tokens.withoutKnownRoles()).expectStatus().isOk();
+	void tokenWithoutKnownRolesIsAuthenticatedButForbidden() {
+		get(tokens.withoutKnownRoles()).expectStatus().isForbidden()
+				.expectHeader().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON);
 	}
 
 	@Test

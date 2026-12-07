@@ -145,7 +145,7 @@ com.frcalderon.shiftplanner
   antes de escribir y dentro de la transacción de la escritura (implementado en `week`, `MANDATORY`: toma el advisory lock compartido con la clave de
   `WeekLocks` y lanza `WeekClosedException` → 409 `WEEK_CLOSED`). Lo hacen `ShiftRules.check` (alta/edición de turno, primero de las reglas), `DeleteShiftUseCase`,
   `Create/Update/DeleteAssignmentUseCase` y `Replace/DeleteWeekScheduleUseCase`; orden de errores 400 → 404 → `WEEK_CLOSED` → reglas de turno → 412. `default-hours`
-  no se bloquea; #17 debe usar `WeekLockGuard.closedWeeks` para ignorar semanas cerradas al buscar conflictos. `closedWeeks` carga las clausuras de los años pedidos y filtra en memoria: válido para semanas actuales y futuras, evitar rangos de años amplios.
+  no se bloquea; `ScheduleChangeGuard` (#17) usa `WeekLockGuard.closedWeeks` para ignorar semanas cerradas al buscar conflictos. `closedWeeks` carga las clausuras de los años pedidos y filtra en memoria: válido para semanas actuales y futuras, evitar rangos de años amplios.
 - Contexto `notification` (hoja del grafo: depende de `week` (solo `WeekClosedEvent`), `planning`, `employee` y `store`; nadie
   depende de él; #45): al cerrar una semana envía un email en español (texto y HTML, todo el texto en
   `application/service/WeeklyScheduleEmailBuilder`) a cada empleado del evento, también con diferencia 0, con turnos por día,
@@ -161,7 +161,6 @@ com.frcalderon.shiftplanner
   `management.health.mail.enabled=false` para que un SMTP caído no ponga la salud en DOWN. En `dev` está activado contra Mailpit
   (`docker-compose.yml`, solo loopback; SMTP 1025, UI `http://localhost:8025`). Tests: `WeekClosureEmailIT` usa GreenMail
   (`greenmail-junit5`, versión fijada en `pom.xml`) y awaitility.
-  no se bloquea; `ScheduleChangeGuard` (#17) usa `WeekLockGuard.closedWeeks` para ignorar semanas cerradas al buscar conflictos. `closedWeeks` carga las clausuras de los años pedidos y filtra en memoria: válido para semanas actuales y futuras, evitar rangos de años amplios.
   Cambios de horario con turnos (#17): `schedule/application/service/ScheduleChangeGuard` rechaza con 409 `SCHEDULE_CONFLICTS_WITH_SHIFTS` (extra `shiftIds`, lista de UUID) que el nuevo horario deje turnos fuera de horas. Default hours: semana ISO actual (`Clock`) y futuras de la tienda, sin override propio y no cerradas; reemplazar override: esa semana contra el nuevo horario; borrar override: esa semana contra el horario por defecto (sin configurar = cerrado). `schedule` lee los turnos por el puerto `ScheduledShiftsQuery` (`schedule/domain/repository`), implementado en `planning/infrastructure/adapter/out/jpa/ScheduledShiftsJpaAdapter` (solo `planning -> schedule`). Orden en override: 404 → `WEEK_CLOSED` → conflicto. Riesgo aceptado: guardar un turno a la vez que se reduce el horario puede escapar a la comprobación (no hay bloqueo cruzado entre `ShiftRules` y el guard); ventana pequeña. `findByStoreFromWeek` carga en una sola consulta todos los turnos futuros de la tienda (aceptado; índice `ix_weekly_assignments_store_week`).
 - Seguridad (#27): resource server OAuth2 sin estado (`shared/infrastructure/config/SecurityConfig`, `@EnableMethodSecurity`).
   Todo exige `Authorization: Bearer` salvo `/actuator/health/**` y, solo con `springdoc.swagger-ui.enabled=true`,
@@ -175,6 +174,18 @@ com.frcalderon.shiftplanner
 - Usuario actual: los casos de uso no leen `SecurityContextHolder`; inyectan `shared/domain/security/CurrentUserProvider`
   (`current()` → `Optional<CurrentUser(id = sub, username, roles)>`, vacío sin autenticar). El `AuditorAware` usa el
   username (`created_by`/`updated_by`) y `"system"` si no hay usuario (tests de adaptador, procesos internos).
+- Roles (#28): cada controller lleva `@AdminOrManager` (`shared/infrastructure/security`, `hasAnyRole('ADMIN','MANAGER')`) a nivel
+  de clase, así que un token válido sin ninguno de los dos roles recibe 403 en toda la API; las operaciones solo-ADMIN añaden
+  `@AdminOnly` (`hasRole('ADMIN')`) en el método, que prevalece sobre la clase. Matriz: ADMIN-only = crear/editar/borrar tiendas y
+  empleados, cerrar semana y crear ajustes de saldo; ADMIN y MANAGER = todo lo demás (lecturas de tiendas, empleados y
+  movimientos de saldo; horarios, asignaciones, turnos, horas planificadas y vista de semana, lectura y escritura). La restricción
+  de MANAGER a sus tiendas llega en #29 (`StoreAccessGuard`); `/managers` y la asignación de tiendas serán `@AdminOnly`. Endpoint
+  nuevo: controller con `@AdminOrManager` en la clase (lo exige `ArchitectureTest`), `@AdminOnly` en el método si es de escritura
+  restringida, respuesta `Forbidden` en la spec y, en tests, un caso 403 con `TestJwts.manager()` (si es ADMIN-only) y otro con
+  `TestJwts.withoutKnownRoles()`; en ITs `TestTokens.manager()`/`withoutKnownRoles()`. El 403 sale de `ProblemDetailAccessDeniedHandler`
+  o de `GlobalExceptionHandler` (`AuthorizationDeniedException`). `@PreAuthorize` se evalúa después del binding y la
+  validación: un MANAGER que llame a una operación ADMIN-only con cuerpo inválido o `If-Match` ausente/inválido recibe 400/428
+  antes que 403 (aceptado: no cambia nada y solo revela la forma de la petición).
 - Mensajes de error siempre en inglés, sin depender de `Accept-Language` ni del locale de la JVM
   (`spring.web.locale-resolver: fixed` + `spring.web.locale: en`); el frontend traduce a partir de `code`.
 - Persistencia JPA: el puerto expone un único `save`; el adapter mapea el dominio completo (auditoría con `version`)

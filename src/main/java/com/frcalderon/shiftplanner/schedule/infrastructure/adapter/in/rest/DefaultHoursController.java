@@ -9,8 +9,10 @@ import com.frcalderon.shiftplanner.schedule.application.usecase.GetDefaultHoursU
 import com.frcalderon.shiftplanner.schedule.application.usecase.ReplaceDefaultHoursUseCase;
 import com.frcalderon.shiftplanner.shared.infrastructure.adapter.in.rest.v1.api.DefaultHoursApi;
 import com.frcalderon.shiftplanner.shared.infrastructure.adapter.in.rest.v1.model.WeeklyHours;
+import com.frcalderon.shiftplanner.shared.infrastructure.security.AdminOrManager;
 
 @RestController
+@AdminOrManager
 class DefaultHoursController implements DefaultHoursApi {
 
 	private final GetDefaultHoursUseCase getDefaultHoursUseCase;

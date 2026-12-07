@@ -12,8 +12,10 @@ import com.frcalderon.shiftplanner.shared.domain.IsoWeek;
 import com.frcalderon.shiftplanner.shared.infrastructure.adapter.in.rest.v1.api.WeekSchedulesApi;
 import com.frcalderon.shiftplanner.shared.infrastructure.adapter.in.rest.v1.model.WeekScheduleResponse;
 import com.frcalderon.shiftplanner.shared.infrastructure.adapter.in.rest.v1.model.WeeklyHours;
+import com.frcalderon.shiftplanner.shared.infrastructure.security.AdminOrManager;
 
 @RestController
+@AdminOrManager
 class WeekScheduleController implements WeekSchedulesApi {
 
 	private final GetWeekScheduleUseCase getWeekScheduleUseCase;

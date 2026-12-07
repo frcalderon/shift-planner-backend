@@ -1,8 +1,11 @@
 package com.frcalderon.shiftplanner.store.infrastructure.adapter.in.rest;
 
 import static com.frcalderon.shiftplanner.TestJwts.admin;
+import static com.frcalderon.shiftplanner.TestJwts.manager;
+import static com.frcalderon.shiftplanner.TestJwts.withoutKnownRoles;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.doThrow;
@@ -423,6 +426,46 @@ class StoreControllerTest {
 
 		assertThat(result).hasStatus(401).hasContentType("application/problem+json")
 				.hasHeader("WWW-Authenticate", "Bearer");
+	}
+
+	@Test
+	void managerCannotCreateStore() {
+		var result = mvc.post().with(manager()).uri("/api/v1/stores").contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Centro\"}").exchange();
+
+		assertThat(result).hasStatus(403).hasContentType("application/problem+json");
+		verifyNoInteractions(createStore);
+	}
+
+	@Test
+	void managerCannotUpdateStore() {
+		var result = mvc.put().with(manager()).uri("/api/v1/stores/0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70").header("If-Match", "0").contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Centro\"}").exchange();
+
+		assertThat(result).hasStatus(403).hasContentType("application/problem+json");
+		verifyNoInteractions(updateStore);
+	}
+
+	@Test
+	void managerCannotDeleteStore() {
+		var result = mvc.delete().with(manager()).uri("/api/v1/stores/0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70").header("If-Match", "0").exchange();
+
+		assertThat(result).hasStatus(403).hasContentType("application/problem+json");
+		verifyNoInteractions(deleteStore);
+	}
+
+	@Test
+	void userWithoutKnownRolesCannotListStores() {
+		var result = mvc.get().with(withoutKnownRoles()).uri("/api/v1/stores").exchange();
+
+		assertThat(result).hasStatus(403).hasContentType("application/problem+json");
+		verifyNoInteractions(listStores);
+	}
+
+	@Test
+	void managerCanListStores() {
+		given(listStores.list(anyInt(), anyInt()))
+				.willReturn(new PageResult<>(List.of(), 0, 20, 0));
+
+		assertThat(mvc.get().with(manager()).uri("/api/v1/stores").exchange()).hasStatusOk();
 	}
 
 }

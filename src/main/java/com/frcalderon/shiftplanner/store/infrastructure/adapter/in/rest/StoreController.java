@@ -10,6 +10,8 @@ import com.frcalderon.shiftplanner.shared.infrastructure.adapter.in.rest.v1.api.
 import com.frcalderon.shiftplanner.shared.infrastructure.adapter.in.rest.v1.model.StorePage;
 import com.frcalderon.shiftplanner.shared.infrastructure.adapter.in.rest.v1.model.StoreRequest;
 import com.frcalderon.shiftplanner.shared.infrastructure.adapter.in.rest.v1.model.StoreResponse;
+import com.frcalderon.shiftplanner.shared.infrastructure.security.AdminOnly;
+import com.frcalderon.shiftplanner.shared.infrastructure.security.AdminOrManager;
 import com.frcalderon.shiftplanner.store.application.usecase.CreateStoreUseCase;
 import com.frcalderon.shiftplanner.store.application.usecase.DeleteStoreUseCase;
 import com.frcalderon.shiftplanner.store.application.usecase.GetStoreUseCase;
@@ -17,6 +19,7 @@ import com.frcalderon.shiftplanner.store.application.usecase.ListStoresUseCase;
 import com.frcalderon.shiftplanner.store.application.usecase.UpdateStoreUseCase;
 
 @RestController
+@AdminOrManager
 class StoreController implements StoresApi {
 
 	private final CreateStoreUseCase createStoreUseCase;
@@ -43,6 +46,7 @@ class StoreController implements StoresApi {
 	}
 
 	@Override
+	@AdminOnly
 	public ResponseEntity<StoreResponse> createStore(StoreRequest storeRequest) {
 		var store = createStoreUseCase.create(storeRequest.getName(), storeRequest.getAddress());
 		return ResponseEntity.status(HttpStatus.CREATED).body(mapper.toResponse(store));
@@ -54,12 +58,14 @@ class StoreController implements StoresApi {
 	}
 
 	@Override
+	@AdminOnly
 	public ResponseEntity<StoreResponse> updateStore(UUID id, Long ifMatch, StoreRequest storeRequest) {
 		var store = updateStoreUseCase.update(id, ifMatch, storeRequest.getName(), storeRequest.getAddress());
 		return ResponseEntity.ok(mapper.toResponse(store));
 	}
 
 	@Override
+	@AdminOnly
 	public ResponseEntity<Void> deleteStore(UUID id, Long ifMatch) {
 		deleteStoreUseCase.delete(id, ifMatch);
 		return ResponseEntity.noContent().build();

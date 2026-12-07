@@ -18,8 +18,10 @@ import com.frcalderon.shiftplanner.shared.infrastructure.adapter.in.rest.v1.mode
 import com.frcalderon.shiftplanner.shared.infrastructure.adapter.in.rest.v1.model.AssignmentRequest;
 import com.frcalderon.shiftplanner.shared.infrastructure.adapter.in.rest.v1.model.AssignmentResponse;
 import com.frcalderon.shiftplanner.shared.infrastructure.adapter.in.rest.v1.model.AssignmentUpdateRequest;
+import com.frcalderon.shiftplanner.shared.infrastructure.security.AdminOrManager;
 
 @RestController
+@AdminOrManager
 class AssignmentController implements AssignmentsApi {
 
 	private final CreateAssignmentUseCase createAssignmentUseCase;
