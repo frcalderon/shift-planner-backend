@@ -136,11 +136,16 @@ com.frcalderon.shiftplanner
   Cierre (#21, irreversible): `POST /stores/{storeId}/weeks/{year}/{week}/close` → 201 `{storeId, year, week, closedAt, closedBy, movements}`
   (`CloseWeekUseCase`, una transacción; `// TODO(#28): ADMIN only`). Orden: tienda 404 → `WEEK_NOT_ENDED` 409 (el domingo de la semana debe
   haber pasado en `app.timezone`; el `Clock` es un bean, los tests lo fijan) → `WeekClosureRepository.lockExclusive` (`pg_advisory_xact_lock`
-  con clave `hashtextextended('week:<store>:<año>:<semana>')`, definida solo en `WeekLocks`; #22 tomará el lock compartido con la misma clave)
+  con clave `hashtextextended('week:<store>:<año>:<semana>')`, definida solo en `WeekLocks`, que también aloja el lock compartido de #22)
   → `WEEK_ALREADY_CLOSED` 409 → plan por lote → un `WEEK_CLOSURE` por asignación con `plannedHours − contractedHours ≠ 0` (positivo = la empresa
   debe horas; sin turnos cuenta 0.00 planificadas) → `week_closures` → `WeekClosedEvent` (incluye a quienes cuadran, con `movementId` nulo; los
   listeners deben ser `@TransactionalEventListener(AFTER_COMMIT)`). Defensas: unique `uq_week_closures_store_week` (traducida a 409) e índice
   único parcial de movimientos `WEEK_CLOSURE` por (empleado, tienda, año, semana). `week_closures.store_id` es `on delete cascade`.
+  Bloqueo de semanas cerradas (#22): toda mutación de datos de una semana de tienda llama a `shared/domain/WeekLockGuard.ensureOpen(storeId, IsoWeek)`
+  antes de escribir y dentro de la transacción de la escritura (implementado en `week`, `MANDATORY`: toma el advisory lock compartido con la clave de
+  `WeekLocks` y lanza `WeekClosedException` → 409 `WEEK_CLOSED`). Lo hacen `ShiftRules.check` (alta/edición de turno, primero de las reglas), `DeleteShiftUseCase`,
+  `Create/Update/DeleteAssignmentUseCase` y `Replace/DeleteWeekScheduleUseCase`; orden de errores 400 → 404 → `WEEK_CLOSED` → reglas de turno → 412. `default-hours`
+  no se bloquea; #17 debe usar `WeekLockGuard.closedWeeks` para ignorar semanas cerradas al buscar conflictos. `closedWeeks` carga las clausuras de los años pedidos y filtra en memoria: válido para semanas actuales y futuras, evitar rangos de años amplios.
 - Seguridad (#27): resource server OAuth2 sin estado (`shared/infrastructure/config/SecurityConfig`, `@EnableMethodSecurity`).
   Todo exige `Authorization: Bearer` salvo `/actuator/health/**` y, solo con `springdoc.swagger-ui.enabled=true`,
   Swagger y `/openapi/**`; cualquier ruta nueva queda protegida por defecto. Los JWT de Keycloak se validan en local

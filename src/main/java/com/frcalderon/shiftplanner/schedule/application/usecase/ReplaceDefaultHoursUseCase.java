@@ -24,7 +24,7 @@ public class ReplaceDefaultHoursUseCase {
 	public WeeklyHours replace(UUID storeId, WeeklyHours hours) {
 		getStore.get(storeId);
 		// TODO(#17): reject the change when it conflicts with existing shifts (it affects every future week without override)
-		// TODO(#22): reject the change when the affected week is locked
+		// #17: ignore the weeks returned by WeekLockGuard.closedWeeks when looking for conflicts; the change itself is allowed
 		defaultHours.replace(storeId, hours);
 		return hours;
 	}

@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
@@ -32,6 +33,8 @@ import com.frcalderon.shiftplanner.planning.domain.exception.ShiftNotFoundExcept
 import com.frcalderon.shiftplanner.planning.domain.repository.ShiftRepository;
 import com.frcalderon.shiftplanner.shared.domain.Audit;
 import com.frcalderon.shiftplanner.shared.domain.IsoWeek;
+import com.frcalderon.shiftplanner.shared.domain.WeekLockGuard;
+import com.frcalderon.shiftplanner.shared.domain.exception.WeekClosedException;
 
 @ExtendWith(MockitoExtension.class)
 class ShiftUseCasesTest {
@@ -44,6 +47,9 @@ class ShiftUseCasesTest {
 
 	@Mock
 	private ShiftRepository shifts;
+
+	@Mock
+	private WeekLockGuard weekLock;
 
 	private final Instant now = Instant.parse("2026-10-19T10:00:00Z");
 	private final WeeklyAssignment assignment = new WeeklyAssignment(UUID.randomUUID(), UUID.randomUUID(),
@@ -145,11 +151,31 @@ class ShiftUseCasesTest {
 	@Test
 	void deleteUsesTheClientVersion() {
 		given(shifts.findById(existing.id())).willReturn(Optional.of(existing));
+		given(getAssignment.get(assignment.id())).willReturn(assignment);
 
-		new DeleteShiftUseCase(shifts, new ShiftMapperImpl()).delete(existing.id(), 7);
+		deleteUseCase().delete(existing.id(), 7);
+
+		var order = org.mockito.Mockito.inOrder(weekLock, shifts);
+		order.verify(weekLock).ensureOpen(assignment.storeId(), assignment.week());
+		order.verify(shifts).delete(any());
 
 		verify(shifts).delete(new Shift(existing.id(), assignment.id(), DayOfWeek.MONDAY, LocalTime.of(9, 0),
 				LocalTime.of(13, 0), new Audit(now, "system", now, "system", 7L)));
+	}
+
+	private DeleteShiftUseCase deleteUseCase() {
+		return new DeleteShiftUseCase(shifts, new ShiftMapperImpl(), getAssignment, weekLock);
+	}
+
+	@Test
+	void deleteOfAShiftInAClosedWeekIsRejected() {
+		given(shifts.findById(existing.id())).willReturn(Optional.of(existing));
+		given(getAssignment.get(assignment.id())).willReturn(assignment);
+		doThrow(new WeekClosedException(assignment.storeId(), assignment.week())).when(weekLock)
+				.ensureOpen(assignment.storeId(), assignment.week());
+
+		assertThatThrownBy(() -> deleteUseCase().delete(existing.id(), 7)).isInstanceOf(WeekClosedException.class);
+		verify(shifts, never()).delete(any());
 	}
 
 	@Test
@@ -157,7 +183,7 @@ class ShiftUseCasesTest {
 		var missing = UUID.randomUUID();
 		given(shifts.findById(missing)).willReturn(Optional.empty());
 
-		assertThatThrownBy(() -> new DeleteShiftUseCase(shifts, new ShiftMapperImpl()).delete(missing, 0))
+		assertThatThrownBy(() -> deleteUseCase().delete(missing, 0))
 				.isInstanceOf(ShiftNotFoundException.class);
 		verify(shifts, never()).delete(any());
 	}

@@ -12,6 +12,7 @@ import com.frcalderon.shiftplanner.planning.domain.exception.StoreClosedExceptio
 import com.frcalderon.shiftplanner.planning.domain.repository.ShiftRepository;
 import com.frcalderon.shiftplanner.planning.domain.repository.WeeklyAssignmentRepository;
 import com.frcalderon.shiftplanner.schedule.application.service.StoreScheduleResolver;
+import com.frcalderon.shiftplanner.shared.domain.WeekLockGuard;
 
 @Component
 public class ShiftRules {
@@ -19,18 +20,20 @@ public class ShiftRules {
 	private final StoreScheduleResolver schedules;
 	private final ShiftRepository shifts;
 	private final WeeklyAssignmentRepository assignments;
+	private final WeekLockGuard weekLock;
 
 	public ShiftRules(StoreScheduleResolver schedules, ShiftRepository shifts,
-			WeeklyAssignmentRepository assignments) {
+			WeeklyAssignmentRepository assignments, WeekLockGuard weekLock) {
 		this.schedules = schedules;
 		this.shifts = shifts;
 		this.assignments = assignments;
+		this.weekLock = weekLock;
 	}
 
 	public void check(WeeklyAssignment assignment, Shift candidate) {
+		weekLock.ensureOpen(assignment.storeId(), assignment.week());
 		checkWithinStoreHours(assignment, candidate);
 		checkNoOverlap(assignment, candidate);
-		// TODO(#22): semana bloqueada
 	}
 
 	private void checkWithinStoreHours(WeeklyAssignment assignment, Shift candidate) {
