@@ -1,0 +1,25 @@
+name: Set up Java and Maven
+description: Temurin 25 with the Maven repository cache, plus a cached Maven wrapper distribution downloaded with retries.
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@v6
+      with:
+        distribution: temurin
+        java-version: '25'
+        cache: maven
+
+    - uses: actions/cache@v6
+      with:
+        path: ~/.m2/wrapper
+        key: maven-wrapper-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
+
+    - name: Download Maven distribution
+      shell: bash
+      run: |
+        for attempt in 1 2 3; do
+          ./mvnw -B -q --version && exit 0
+          echo "Maven wrapper download failed (attempt $attempt), retrying..."
+          sleep $((attempt * 10))
+        done
+        exit 1
