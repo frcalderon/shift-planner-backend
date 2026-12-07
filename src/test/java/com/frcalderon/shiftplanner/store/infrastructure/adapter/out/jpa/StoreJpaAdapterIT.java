@@ -43,7 +43,7 @@ class StoreJpaAdapterIT {
 
 	@BeforeEach
 	void cleanStores() {
-		jdbc.execute("truncate table stores");
+		jdbc.execute("truncate table stores cascade");
 	}
 
 	@Test
