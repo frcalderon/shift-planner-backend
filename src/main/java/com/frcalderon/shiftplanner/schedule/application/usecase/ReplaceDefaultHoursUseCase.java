@@ -5,6 +5,7 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.frcalderon.shiftplanner.schedule.application.service.ScheduleChangeGuard;
 import com.frcalderon.shiftplanner.schedule.domain.WeeklyHours;
 import com.frcalderon.shiftplanner.schedule.domain.repository.StoreDefaultHoursRepository;
 import com.frcalderon.shiftplanner.store.application.usecase.GetStoreUseCase;
@@ -15,16 +16,18 @@ public class ReplaceDefaultHoursUseCase {
 
 	private final GetStoreUseCase getStore;
 	private final StoreDefaultHoursRepository defaultHours;
+	private final ScheduleChangeGuard changeGuard;
 
-	public ReplaceDefaultHoursUseCase(GetStoreUseCase getStore, StoreDefaultHoursRepository defaultHours) {
+	public ReplaceDefaultHoursUseCase(GetStoreUseCase getStore, StoreDefaultHoursRepository defaultHours,
+			ScheduleChangeGuard changeGuard) {
 		this.getStore = getStore;
 		this.defaultHours = defaultHours;
+		this.changeGuard = changeGuard;
 	}
 
 	public WeeklyHours replace(UUID storeId, WeeklyHours hours) {
 		getStore.get(storeId);
-		// TODO(#17): reject the change when it conflicts with existing shifts (it affects every future week without override)
-		// #17: ignore the weeks returned by WeekLockGuard.closedWeeks when looking for conflicts; the change itself is allowed
+		changeGuard.checkDefaultHours(storeId, hours);
 		defaultHours.replace(storeId, hours);
 		return hours;
 	}

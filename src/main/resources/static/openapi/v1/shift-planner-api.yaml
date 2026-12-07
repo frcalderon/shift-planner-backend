@@ -362,6 +362,8 @@ paths:
         exactly 7 different ones (`dayOfWeek` 1 = Monday ... 7 = Sunday). An open day (`closed: false`) needs `opensAt` and
         `closesAt` as `HH:mm` on a 15-minute grid with `opensAt` before `closesAt` (latest closing time is `23:45`);
         a closed day (`closed: true`) must not carry hours. The response lists the days from Monday to Sunday.
+        The change is rejected with 409 `SCHEDULE_CONFLICTS_WITH_SHIFTS` when it leaves shifts outside the new hours in the
+        current ISO week or later ones; weeks with their own override and closed weeks are not checked.
       requestBody:
         required: true
         content:
@@ -385,6 +387,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/ScheduleConflictsWithShifts'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '500':
@@ -425,6 +429,8 @@ paths:
       description: >-
         Creates or replaces the 7 days of the override for the ISO week (`year` is the ISO week-based year; week 53 only exists in
         long years). Same rules and last-write-wins semantics as the default hours. Deleting the override restores the default hours.
+        A closed week is rejected with 409 `WEEK_CLOSED` (checked first); new hours that leave shifts of the week outside them
+        are rejected with 409 `SCHEDULE_CONFLICTS_WITH_SHIFTS`.
       requestBody:
         required: true
         content:
@@ -449,7 +455,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          $ref: '#/components/responses/WeekClosed'
+          $ref: '#/components/responses/WeekScheduleConflict'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '500':
@@ -459,7 +465,9 @@ paths:
       operationId: deleteWeekSchedule
       summary: Delete the opening hours override of a week
       description: >-
-        404 when the week has no override. A closed week returns 409 `WEEK_CLOSED` even if it has no override.
+        404 when the week has no override. A closed week returns 409 `WEEK_CLOSED` even if it has no override (checked first).
+        Removing the override is rejected with 409 `SCHEDULE_CONFLICTS_WITH_SHIFTS` when the default hours would leave shifts of the
+        week outside them.
       responses:
         '204':
           description: Override deleted
@@ -468,7 +476,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          $ref: '#/components/responses/WeekClosed'
+          $ref: '#/components/responses/WeekScheduleConflict'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '500':
@@ -1264,6 +1272,44 @@ components:
           examples:
             weekClosed:
               $ref: '#/components/examples/WeekClosedProblem'
+    ScheduleConflictsWithShifts:
+      description: >-
+        The new opening hours leave existing shifts outside them; `code` is `SCHEDULE_CONFLICTS_WITH_SHIFTS` and the member
+        `shiftIds` lists the shifts (UUIDs) that would no longer fit
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/BusinessProblemDetail'
+          examples:
+            conflicts:
+              $ref: '#/components/examples/ScheduleConflictsWithShiftsProblem'
+        application/json:
+          schema:
+            $ref: '#/components/schemas/BusinessProblemDetail'
+          examples:
+            conflicts:
+              $ref: '#/components/examples/ScheduleConflictsWithShiftsProblem'
+    WeekScheduleConflict:
+      description: >-
+        `code` is `WEEK_CLOSED` (checked first; members `storeId`, `year` and `week`) or `SCHEDULE_CONFLICTS_WITH_SHIFTS`
+        (the hours that would apply to the week leave existing shifts outside them; member `shiftIds`)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/BusinessProblemDetail'
+          examples:
+            weekClosed:
+              $ref: '#/components/examples/WeekClosedProblem'
+            conflicts:
+              $ref: '#/components/examples/ScheduleConflictsWithShiftsProblem'
+        application/json:
+          schema:
+            $ref: '#/components/schemas/BusinessProblemDetail'
+          examples:
+            weekClosed:
+              $ref: '#/components/examples/WeekClosedProblem'
+            conflicts:
+              $ref: '#/components/examples/ScheduleConflictsWithShiftsProblem'
     EmployeeAlreadyAssigned:
       description: >-
         `code` is `WEEK_CLOSED` (checked first; members `storeId`, `year` and `week`) or `EMPLOYEE_ALREADY_ASSIGNED` (the employee is already assigned to the store for that ISO week; member `employeeId`)
@@ -2347,6 +2393,18 @@ components:
         instance: /api/v1/stores/0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
         code: STORE_HAS_ASSIGNMENTS
         id: 0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
+    ScheduleConflictsWithShiftsProblem:
+      summary: The new hours leave shifts outside them
+      value:
+        type: about:blank
+        title: Conflict
+        status: 409
+        detail: The opening hours leave existing shifts outside of them
+        instance: /api/v1/stores/0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70/default-hours
+        code: SCHEDULE_CONFLICTS_WITH_SHIFTS
+        shiftIds:
+          - 0198f2e1-5d3b-7a42-b6c8-2f9e0a7d1c34
+          - 0198f2e1-6a10-7b5e-8c21-4d7f3e9a0b12
     StoreClosedProblem:
       summary: The store is closed that day
       value:

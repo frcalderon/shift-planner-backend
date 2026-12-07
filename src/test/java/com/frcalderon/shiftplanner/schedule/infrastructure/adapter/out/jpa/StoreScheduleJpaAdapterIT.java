@@ -137,4 +137,15 @@ class StoreScheduleJpaAdapterIT {
 				storeId)).as(values).isInstanceOf(DataIntegrityViolationException.class);
 	}
 
+	@Test
+	void findOverrideWeeksFromReturnsThatStoreWeeksFromTheGivenOne() {
+		replace(storeId, new IsoWeek(2026, 42), hours(LocalTime.of(9, 0), LocalTime.of(18, 0)));
+		replace(storeId, new IsoWeek(2026, 43), hours(LocalTime.of(9, 0), LocalTime.of(18, 0)));
+		replace(storeId, new IsoWeek(2027, 1), hours(LocalTime.of(9, 0), LocalTime.of(18, 0)));
+		replace(otherStoreId, new IsoWeek(2026, 44), hours(LocalTime.of(9, 0), LocalTime.of(18, 0)));
+
+		assertThat(adapter.findOverrideWeeksFrom(storeId, week)).containsExactlyInAnyOrder(week, new IsoWeek(2027, 1));
+		assertThat(adapter.findOverrideWeeksFrom(storeId, new IsoWeek(2027, 2))).isEmpty();
+	}
+
 }

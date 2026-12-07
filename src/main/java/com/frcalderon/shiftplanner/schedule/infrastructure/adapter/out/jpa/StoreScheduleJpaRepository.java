@@ -14,6 +14,21 @@ interface StoreScheduleJpaRepository extends JpaRepository<StoreScheduleJpaEntit
 	List<StoreScheduleJpaEntity> findByIdStoreIdAndIdIsoYearAndIdWeekNumberOrderByIdDayOfWeek(UUID storeId,
 			int isoYear, short weekNumber);
 
+	@Query("""
+			select distinct s.id.isoYear as isoYear, s.id.weekNumber as weekNumber from StoreScheduleJpaEntity s
+			where s.id.storeId = :storeId and (s.id.isoYear > :isoYear
+			or (s.id.isoYear = :isoYear and s.id.weekNumber >= :weekNumber))""")
+	List<OverrideWeek> findOverrideWeeksFrom(@Param("storeId") UUID storeId, @Param("isoYear") int isoYear,
+			@Param("weekNumber") short weekNumber);
+
+	interface OverrideWeek {
+
+		int getIsoYear();
+
+		short getWeekNumber();
+
+	}
+
 	@Modifying(flushAutomatically = true, clearAutomatically = true)
 	@Query(value = """
 			insert into store_schedules (store_id, iso_year, week_number, day_of_week, closed, opens_at, closes_at)
