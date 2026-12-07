@@ -4,14 +4,21 @@ import java.util.List;
 import java.util.Map;
 
 import org.springframework.context.MessageSourceResolvable;
+import org.springframework.core.MethodParameter;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.FieldError;
+import org.springframework.validation.ObjectError;
+import org.springframework.validation.method.ParameterErrors;
+import org.springframework.validation.method.ParameterValidationResult;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
@@ -59,10 +66,29 @@ public abstract class ApiExceptionHandler extends ResponseEntityExceptionHandler
 			HttpHeaders headers, HttpStatusCode status, WebRequest request) {
 		List<Map<String, String>> errors = ex.getParameterValidationResults().stream()
 				.flatMap(result -> result.getResolvableErrors().stream()
-						.map(error -> fieldError(result.getMethodParameter().getParameterName(),
-								code(error), error.getDefaultMessage())))
+						.map(error -> fieldError(fieldName(result, error), code(error), error.getDefaultMessage())))
 				.toList();
 		return validationResponse(ex, ex.getBody(), errors, headers, status, request);
+	}
+
+	private static String fieldName(ParameterValidationResult result, MessageSourceResolvable error) {
+		if (result instanceof ParameterErrors && error instanceof ObjectError objectError) {
+			return objectError instanceof FieldError fe ? fe.getField() : objectError.getObjectName();
+		}
+		MethodParameter parameter = result.getMethodParameter();
+		RequestHeader header = parameter.getParameterAnnotation(RequestHeader.class);
+		if (header != null && !header.name().isEmpty()) {
+			return header.name();
+		}
+		RequestParam param = parameter.getParameterAnnotation(RequestParam.class);
+		if (param != null && !param.name().isEmpty()) {
+			return param.name();
+		}
+		PathVariable path = parameter.getParameterAnnotation(PathVariable.class);
+		if (path != null && !path.name().isEmpty()) {
+			return path.name();
+		}
+		return parameter.getParameterName();
 	}
 
 	private ResponseEntity<Object> validationResponse(Exception ex, ProblemDetail body, List<Map<String, String>> errors,
