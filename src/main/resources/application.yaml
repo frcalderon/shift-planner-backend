@@ -18,6 +18,10 @@ spring:
       ddl-auto: validate
     open-in-view: false
 
+app:
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
+
 springdoc:
   enable-default-api-docs: false
   swagger-ui:
