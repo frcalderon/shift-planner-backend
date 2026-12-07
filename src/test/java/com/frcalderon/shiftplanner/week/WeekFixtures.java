@@ -26,11 +26,15 @@ record WeekFixtures(RestTestClient client) {
 		return id;
 	}
 
-	Assignment assignment(String store, String name, String contractedHours, int year, int week) {
-		var employee = id(client.post().uri("/api/v1/employees").contentType(MediaType.APPLICATION_JSON)
+	String employee(String name) {
+		return id(client.post().uri("/api/v1/employees").contentType(MediaType.APPLICATION_JSON)
 				.body("{\"name\":\"" + name + "\",\"email\":\"" + name.toLowerCase() + "@example.com\","
 						+ "\"defaultContractedHours\":10}")
 				.exchange().expectStatus().isCreated().expectBody().returnResult().getResponseBodyContent());
+	}
+
+	Assignment assignment(String store, String name, String contractedHours, int year, int week) {
+		var employee = employee(name);
 		var assignment = id(client.post().uri("/api/v1/stores/" + store + "/weeks/" + year + "/" + week + "/assignments")
 				.contentType(MediaType.APPLICATION_JSON)
 				.body("{\"employeeId\":\"" + employee + "\",\"contractedHours\":" + contractedHours + "}")
@@ -38,10 +42,11 @@ record WeekFixtures(RestTestClient client) {
 		return new Assignment(assignment, employee);
 	}
 
-	void shift(Assignment assignment, int day, String start, String end) {
-		client.post().uri("/api/v1/shifts").contentType(MediaType.APPLICATION_JSON)
+	String shift(Assignment assignment, int day, String start, String end) {
+		return id(client.post().uri("/api/v1/shifts").contentType(MediaType.APPLICATION_JSON)
 				.body("{\"assignmentId\":\"" + assignment.id() + "\",\"dayOfWeek\":" + day + ",\"startTime\":\""
-						+ start + "\",\"endTime\":\"" + end + "\"}").exchange().expectStatus().isCreated();
+						+ start + "\",\"endTime\":\"" + end + "\"}").exchange().expectStatus().isCreated()
+				.expectBody().returnResult().getResponseBodyContent());
 	}
 
 	// Ana +4.00 (surplus), Bea -5.75 (deficit), Carla 0.00 (exact)

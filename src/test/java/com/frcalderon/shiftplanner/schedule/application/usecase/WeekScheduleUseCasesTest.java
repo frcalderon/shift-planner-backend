@@ -3,6 +3,7 @@ package com.frcalderon.shiftplanner.schedule.application.usecase;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
@@ -18,6 +19,8 @@ import com.frcalderon.shiftplanner.schedule.domain.WeeklyHours;
 import com.frcalderon.shiftplanner.schedule.domain.exception.StoreScheduleNotFoundException;
 import com.frcalderon.shiftplanner.schedule.domain.repository.StoreScheduleRepository;
 import com.frcalderon.shiftplanner.shared.domain.IsoWeek;
+import com.frcalderon.shiftplanner.shared.domain.WeekLockGuard;
+import com.frcalderon.shiftplanner.shared.domain.exception.WeekClosedException;
 import com.frcalderon.shiftplanner.store.application.usecase.GetStoreUseCase;
 import com.frcalderon.shiftplanner.store.domain.Store;
 import com.frcalderon.shiftplanner.store.domain.exception.StoreNotFoundException;
@@ -30,6 +33,9 @@ class WeekScheduleUseCasesTest {
 
 	@Mock
 	private StoreScheduleRepository schedules;
+
+	@Mock
+	private WeekLockGuard weekLock;
 
 	private final UUID storeId = UUID.randomUUID();
 	private final IsoWeek week = new IsoWeek(2026, 43);
@@ -73,7 +79,7 @@ class WeekScheduleUseCasesTest {
 	void replaceSavesAndReturnsTheHours() {
 		storeExists();
 
-		var result = new ReplaceWeekScheduleUseCase(getStore, schedules).replace(storeId, week, WeeklyHours.allClosed());
+		var result = new ReplaceWeekScheduleUseCase(getStore, schedules, weekLock).replace(storeId, week, WeeklyHours.allClosed());
 
 		assertThat(result).isEqualTo(WeeklyHours.allClosed());
 		verify(schedules).replace(storeId, week, WeeklyHours.allClosed());
@@ -83,8 +89,20 @@ class WeekScheduleUseCasesTest {
 	void replaceThrowsWhenStoreIsMissing() {
 		storeMissing();
 
-		assertThatThrownBy(() -> new ReplaceWeekScheduleUseCase(getStore, schedules).replace(storeId, week,
+		assertThatThrownBy(() -> new ReplaceWeekScheduleUseCase(getStore, schedules, weekLock).replace(storeId, week,
 				WeeklyHours.allClosed())).isInstanceOf(StoreNotFoundException.class);
+		verifyNoInteractions(schedules);
+	}
+
+	@Test
+	void replaceAndDeleteOfAClosedWeekAreRejectedAfterTheStoreCheckAndBeforeWriting() {
+		storeExists();
+		doThrow(new WeekClosedException(storeId, week)).when(weekLock).ensureOpen(storeId, week);
+
+		assertThatThrownBy(() -> new ReplaceWeekScheduleUseCase(getStore, schedules, weekLock).replace(storeId, week,
+				WeeklyHours.allClosed())).isInstanceOf(WeekClosedException.class);
+		assertThatThrownBy(() -> new DeleteWeekScheduleUseCase(getStore, schedules, weekLock).delete(storeId, week))
+				.isInstanceOf(WeekClosedException.class);
 		verifyNoInteractions(schedules);
 	}
 
@@ -93,7 +111,7 @@ class WeekScheduleUseCasesTest {
 		storeExists();
 		given(schedules.delete(storeId, week)).willReturn(true);
 
-		new DeleteWeekScheduleUseCase(getStore, schedules).delete(storeId, week);
+		new DeleteWeekScheduleUseCase(getStore, schedules, weekLock).delete(storeId, week);
 
 		verify(schedules).delete(storeId, week);
 	}
@@ -103,7 +121,7 @@ class WeekScheduleUseCasesTest {
 		storeExists();
 		given(schedules.delete(storeId, week)).willReturn(false);
 
-		assertThatThrownBy(() -> new DeleteWeekScheduleUseCase(getStore, schedules).delete(storeId, week))
+		assertThatThrownBy(() -> new DeleteWeekScheduleUseCase(getStore, schedules, weekLock).delete(storeId, week))
 				.isInstanceOf(StoreScheduleNotFoundException.class);
 	}
 
@@ -111,7 +129,7 @@ class WeekScheduleUseCasesTest {
 	void deleteThrowsWhenStoreIsMissing() {
 		storeMissing();
 
-		assertThatThrownBy(() -> new DeleteWeekScheduleUseCase(getStore, schedules).delete(storeId, week))
+		assertThatThrownBy(() -> new DeleteWeekScheduleUseCase(getStore, schedules, weekLock).delete(storeId, week))
 				.isInstanceOf(StoreNotFoundException.class);
 		verifyNoInteractions(schedules);
 	}

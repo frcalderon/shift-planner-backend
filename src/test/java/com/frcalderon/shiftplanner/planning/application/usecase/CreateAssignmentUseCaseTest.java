@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verify;
 
 import java.math.BigDecimal;
@@ -24,6 +26,8 @@ import com.frcalderon.shiftplanner.planning.domain.exception.EmployeeAlreadyAssi
 import com.frcalderon.shiftplanner.planning.domain.exception.InvalidAssignmentException;
 import com.frcalderon.shiftplanner.planning.domain.repository.WeeklyAssignmentRepository;
 import com.frcalderon.shiftplanner.shared.domain.IsoWeek;
+import com.frcalderon.shiftplanner.shared.domain.WeekLockGuard;
+import com.frcalderon.shiftplanner.shared.domain.exception.WeekClosedException;
 import com.frcalderon.shiftplanner.store.application.usecase.GetStoreUseCase;
 import com.frcalderon.shiftplanner.store.domain.Store;
 import com.frcalderon.shiftplanner.store.domain.exception.StoreNotFoundException;
@@ -40,18 +44,31 @@ class CreateAssignmentUseCaseTest {
 	@Mock
 	private WeeklyAssignmentRepository assignments;
 
+	@Mock
+	private WeekLockGuard weekLock;
+
 	private final UUID storeId = UUID.randomUUID();
 	private final UUID employeeId = UUID.randomUUID();
 	private final IsoWeek week = new IsoWeek(2026, 43);
 	private final Employee employee = new Employee(employeeId, "Ana", "ana@example.com", new BigDecimal("37.50"), BigDecimal.ZERO, null);
 
 	private CreateAssignmentUseCase useCase() {
-		return new CreateAssignmentUseCase(getStore, getEmployee, assignments);
+		return new CreateAssignmentUseCase(getStore, getEmployee, assignments, weekLock);
 	}
 
 	private void storeAndEmployeeExist() {
 		given(getStore.get(storeId)).willReturn(new Store(storeId, "Centro", null, null));
 		given(getEmployee.get(employeeId)).willReturn(employee);
+	}
+
+	@Test
+	void closedWeekIsRejectedBeforeTheDuplicateCheckAndTheSave() {
+		storeAndEmployeeExist();
+		doThrow(new WeekClosedException(storeId, week)).when(weekLock).ensureOpen(storeId, week);
+
+		assertThatThrownBy(() -> useCase().create(storeId, week, employeeId, null))
+				.isInstanceOf(WeekClosedException.class);
+		verifyNoInteractions(assignments);
 	}
 
 	@Test

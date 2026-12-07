@@ -21,9 +21,16 @@ class WeekLocks {
 	}
 
 	void lockExclusive(UUID storeId, IsoWeek week) {
-		entityManager.createNativeQuery(
-				"select count(*) from (select pg_advisory_xact_lock(hashtextextended(:key, 0))) as locked")
-				.setParameter("key", key(storeId, week)).getSingleResult();
+		lock("pg_advisory_xact_lock", storeId, week);
+	}
+
+	void lockShared(UUID storeId, IsoWeek week) {
+		lock("pg_advisory_xact_lock_shared", storeId, week);
+	}
+
+	private void lock(String function, UUID storeId, IsoWeek week) {
+		entityManager.createNativeQuery("select count(*) from (select " + function
+				+ "(hashtextextended(:key, 0))) as locked").setParameter("key", key(storeId, week)).getSingleResult();
 	}
 
 }

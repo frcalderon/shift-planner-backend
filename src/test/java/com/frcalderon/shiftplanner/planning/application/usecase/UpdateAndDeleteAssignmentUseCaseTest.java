@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verify;
 
 import java.math.BigDecimal;
@@ -24,12 +26,17 @@ import com.frcalderon.shiftplanner.planning.domain.exception.InvalidAssignmentEx
 import com.frcalderon.shiftplanner.planning.domain.repository.WeeklyAssignmentRepository;
 import com.frcalderon.shiftplanner.shared.domain.Audit;
 import com.frcalderon.shiftplanner.shared.domain.IsoWeek;
+import com.frcalderon.shiftplanner.shared.domain.WeekLockGuard;
+import com.frcalderon.shiftplanner.shared.domain.exception.WeekClosedException;
 
 @ExtendWith(MockitoExtension.class)
 class UpdateAndDeleteAssignmentUseCaseTest {
 
 	@Mock
 	private WeeklyAssignmentRepository assignments;
+
+	@Mock
+	private WeekLockGuard weekLock;
 
 	private final Instant now = Instant.parse("2026-10-19T10:00:00Z");
 	private final WeeklyAssignment existing = new WeeklyAssignment(UUID.randomUUID(), UUID.randomUUID(),
@@ -42,11 +49,11 @@ class UpdateAndDeleteAssignmentUseCaseTest {
 	}
 
 	private UpdateAssignmentUseCase update() {
-		return new UpdateAssignmentUseCase(assignments, new WeeklyAssignmentMapperImpl());
+		return new UpdateAssignmentUseCase(assignments, new WeeklyAssignmentMapperImpl(), weekLock);
 	}
 
 	private DeleteAssignmentUseCase delete() {
-		return new DeleteAssignmentUseCase(assignments, new WeeklyAssignmentMapperImpl());
+		return new DeleteAssignmentUseCase(assignments, new WeeklyAssignmentMapperImpl(), weekLock);
 	}
 
 	@Test
@@ -58,6 +65,40 @@ class UpdateAndDeleteAssignmentUseCaseTest {
 
 		assertThat(updated).isEqualTo(withHoursAndVersion("24.00", 5));
 		verify(assignments).save(withHoursAndVersion("24.00", 5));
+	}
+
+	@Test
+	void updateAndDeleteOfAClosedWeekAreRejectedBeforeWriting() {
+		given(assignments.findById(existing.id())).willReturn(Optional.of(existing));
+		doThrow(new WeekClosedException(existing.storeId(), existing.week())).when(weekLock)
+				.ensureOpen(existing.storeId(), existing.week());
+
+		assertThatThrownBy(() -> update().update(existing.id(), 2, new BigDecimal("24")))
+				.isInstanceOf(WeekClosedException.class);
+		assertThatThrownBy(() -> delete().delete(existing.id(), 2)).isInstanceOf(WeekClosedException.class);
+		verify(assignments, never()).save(any());
+		verify(assignments, never()).delete(any());
+	}
+
+	@Test
+	void invalidHoursAreRejectedBeforeTheWeekLock() {
+		given(assignments.findById(existing.id())).willReturn(Optional.of(existing));
+
+		assertThatThrownBy(() -> update().update(existing.id(), 2, new BigDecimal("-1")))
+				.isInstanceOf(InvalidAssignmentException.class);
+		verifyNoInteractions(weekLock);
+	}
+
+	@Test
+	void updateTakesTheWeekLockBeforeSaving() {
+		given(assignments.findById(existing.id())).willReturn(Optional.of(existing));
+		given(assignments.save(any())).willAnswer(i -> i.getArgument(0));
+
+		update().update(existing.id(), 5, new BigDecimal("24"));
+
+		var order = org.mockito.Mockito.inOrder(weekLock, assignments);
+		order.verify(weekLock).ensureOpen(existing.storeId(), existing.week());
+		order.verify(assignments).save(any());
 	}
 
 	@Test

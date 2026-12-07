@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 import java.math.BigDecimal;
@@ -34,6 +35,8 @@ import com.frcalderon.shiftplanner.schedule.domain.EffectiveSchedule;
 import com.frcalderon.shiftplanner.schedule.domain.EffectiveSchedule.Source;
 import com.frcalderon.shiftplanner.schedule.domain.WeeklyHours;
 import com.frcalderon.shiftplanner.shared.domain.IsoWeek;
+import com.frcalderon.shiftplanner.shared.domain.WeekLockGuard;
+import com.frcalderon.shiftplanner.shared.domain.exception.WeekClosedException;
 
 @ExtendWith(MockitoExtension.class)
 class ShiftRulesTest {
@@ -46,6 +49,9 @@ class ShiftRulesTest {
 
 	@Mock
 	private WeeklyAssignmentRepository assignments;
+
+	@Mock
+	private WeekLockGuard weekLock;
 
 	private final IsoWeek week = new IsoWeek(2026, 43);
 	private final WeeklyAssignment assignment = new WeeklyAssignment(UUID.randomUUID(), UUID.randomUUID(),
@@ -67,7 +73,7 @@ class ShiftRulesTest {
 	}
 
 	private ShiftRules rules() {
-		return new ShiftRules(schedules, shifts, assignments);
+		return new ShiftRules(schedules, shifts, assignments, weekLock);
 	}
 
 	private Shift shift(UUID id, UUID assignmentId, DayOfWeek day, int startHour, int endHour) {
@@ -80,6 +86,30 @@ class ShiftRulesTest {
 
 	private Shift existing(DayOfWeek day, int startHour, int endHour) {
 		return shift(UUID.randomUUID(), UUID.randomUUID(), day, startHour, endHour);
+	}
+
+	@Test
+	void closedWeekIsRejectedBeforeAnyOtherRule() {
+		doThrow(new WeekClosedException(assignment.storeId(), week)).when(weekLock).ensureOpen(assignment.storeId(), week);
+		givenSchedule(Source.OVERRIDE, DayHours.closed(DayOfWeek.MONDAY));
+
+		assertThatThrownBy(() -> rules().check(assignment, candidate(DayOfWeek.MONDAY, 10, 14)))
+				.isInstanceOfSatisfying(WeekClosedException.class, ex -> {
+					assertThat(ex.code()).isEqualTo("WEEK_CLOSED");
+					assertThat(ex.properties()).containsEntry("storeId", assignment.storeId())
+							.containsEntry("year", 2026).containsEntry("week", 43);
+				});
+		verifyNoInteractions(schedules, assignments, shifts);
+	}
+
+	@Test
+	void theWeekLockIsTakenBeforeReadingTheScheduleAndTheOverlaps() {
+		rules().check(assignment, candidate(DayOfWeek.MONDAY, 10, 14));
+
+		var order = inOrder(weekLock, schedules, assignments);
+		order.verify(weekLock).ensureOpen(assignment.storeId(), week);
+		order.verify(schedules).resolve(assignment.storeId(), week);
+		order.verify(assignments).lockByEmployeeAndWeek(assignment.employeeId(), week);
 	}
 
 	@Test

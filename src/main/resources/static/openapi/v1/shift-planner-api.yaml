@@ -448,6 +448,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/WeekClosed'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '500':
@@ -457,7 +459,7 @@ paths:
       operationId: deleteWeekSchedule
       summary: Delete the opening hours override of a week
       description: >-
-        404 when the week has no override.
+        404 when the week has no override. A closed week returns 409 `WEEK_CLOSED` even if it has no override.
       responses:
         '204':
           description: Override deleted
@@ -465,6 +467,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/WeekClosed'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '500':
@@ -740,6 +744,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/WeekClosed'
         '412':
           $ref: '#/components/responses/PreconditionFailed'
         '428':
@@ -764,6 +770,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/WeekClosed'
         '412':
           $ref: '#/components/responses/PreconditionFailed'
         '428':
@@ -984,6 +992,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/WeekClosed'
         '412':
           $ref: '#/components/responses/PreconditionFailed'
         '428':
@@ -1236,25 +1246,48 @@ components:
           examples:
             emailTaken:
               $ref: '#/components/examples/EmployeeEmailTakenProblem'
-    EmployeeAlreadyAssigned:
+    WeekClosed:
       description: >-
-        The employee is already assigned to the store for that ISO week; `code` is `EMPLOYEE_ALREADY_ASSIGNED` and the member `employeeId` carries the employee
+        The ISO week of the store is closed and its data cannot change; `code` is `WEEK_CLOSED` and the members `storeId`,
+        `year` and `week` identify it. Checked after the 400 and 404 errors and before any other business rule and the
+        `If-Match` version
       content:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/BusinessProblemDetail'
           examples:
+            weekClosed:
+              $ref: '#/components/examples/WeekClosedProblem'
+        application/json:
+          schema:
+            $ref: '#/components/schemas/BusinessProblemDetail'
+          examples:
+            weekClosed:
+              $ref: '#/components/examples/WeekClosedProblem'
+    EmployeeAlreadyAssigned:
+      description: >-
+        `code` is `WEEK_CLOSED` (checked first; members `storeId`, `year` and `week`) or `EMPLOYEE_ALREADY_ASSIGNED` (the employee is already assigned to the store for that ISO week; member `employeeId`)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/BusinessProblemDetail'
+          examples:
+            weekClosed:
+              $ref: '#/components/examples/WeekClosedProblem'
             alreadyAssigned:
               $ref: '#/components/examples/EmployeeAlreadyAssignedProblem'
         application/json:
           schema:
             $ref: '#/components/schemas/BusinessProblemDetail'
           examples:
+            weekClosed:
+              $ref: '#/components/examples/WeekClosedProblem'
             alreadyAssigned:
               $ref: '#/components/examples/EmployeeAlreadyAssignedProblem'
     ShiftRuleViolation:
       description: >-
-        A shift rule was violated; `code` identifies it. Rules are checked in this order. `STORE_CLOSED`: the store is closed
+        A shift rule was violated; `code` identifies it. Rules are checked in this order. `WEEK_CLOSED`: the ISO week of the store
+        is closed; members `storeId`, `year` and `week`. `STORE_CLOSED`: the store is closed
         that day in the effective schedule of the ISO week (the week override when it exists, the default hours otherwise; a
         store without configuration is closed all week); member `dayOfWeek`. `SHIFT_OUTSIDE_STORE_HOURS`: `startTime` is before
         opening or `endTime` after closing (starting at the opening time and ending at the closing time is allowed); members
@@ -1266,6 +1299,8 @@ components:
           schema:
             $ref: '#/components/schemas/BusinessProblemDetail'
           examples:
+            weekClosed:
+              $ref: '#/components/examples/WeekClosedProblem'
             storeClosed:
               $ref: '#/components/examples/StoreClosedProblem'
             outsideHours:
@@ -1276,6 +1311,8 @@ components:
           schema:
             $ref: '#/components/schemas/BusinessProblemDetail'
           examples:
+            weekClosed:
+              $ref: '#/components/examples/WeekClosedProblem'
             storeClosed:
               $ref: '#/components/examples/StoreClosedProblem'
             outsideHours:
@@ -2332,6 +2369,18 @@ components:
         dayOfWeek: 1
         opensAt: '09:00'
         closesAt: '21:00'
+    WeekClosedProblem:
+      summary: The week is closed
+      value:
+        type: about:blank
+        title: Conflict
+        status: 409
+        detail: The week is closed and cannot be changed
+        instance: /api/v1/shifts
+        code: WEEK_CLOSED
+        storeId: 0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
+        year: 2026
+        week: 43
     ShiftOverlapProblem:
       summary: Shift overlaps another shift of the employee
       value:

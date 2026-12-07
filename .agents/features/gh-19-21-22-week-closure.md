@@ -1,13 +1,13 @@
 ---
 slug: gh-19-21-22-week-closure
-state: implementing          # draft | planned | implementing | checking | ready | closed | needs-decision
+state: ready  # draft | planned | implementing | checking | ready | closed | needs-decision
 size: L
 risk: high              # cierre irreversible que mueve saldos + concurrencia cierre/edicion
 plan_approved: yes
-base: be23e35           # origin/develop (stores, employees, schedule, planning #13, balance #20/#23/#24)
-candidate:
-tests: pending
-review: pending
+base: 2bae907344120ecca2ac28511dbc42488946d0b0
+candidate: 370332d545d2aa42 # hash del candidato congelado (candidate.sh)
+tests: pass  # pending | pass | fail
+review: approved-with-notes  # pending | approved | approved-with-notes | changes-requested
 corrections: 1
 ---
 
@@ -153,10 +153,10 @@ Rama `feature/GH-22-lock-closed-weeks`, desde develop con la fase 2 mergeada (y 
   - `ClosedWeekLockApiIT`: tras cerrar, cada una de las 8 operaciones → 409 y datos intactos; la misma operacion en otra semana o tienda → OK; `PUT default-hours` → 200
   - `WeekLockConcurrencyIT`: transaccion A (TransactionTemplate) llama `ensureOpen` y queda abierta; el cierre en otro hilo espera (latch/timeout) hasta que A confirma e incluye su cambio; e inversa: edicion tras cierre confirmado → 409
   - `ArchitectureTest` verde (`planning`/`schedule` no importan `week`)
-- [ ] Puerto + excepcion compartidos + adaptador en `week`
-- [ ] Guard en las 8 operaciones (+ filtro #17)
-- [ ] Spec + ITs por operacion
-- [ ] `./mvnw verify` verde. Hecho cuando: criterios #22 verificados; PR con `Closes #22`
+- [x] Puerto + excepcion compartidos + adaptador en `week`
+- [x] Guard en las 8 operaciones (+ filtro #17)
+- [x] Spec + ITs por operacion
+- [x] `./mvnw verify` verde. Hecho cuando: criterios #22 verificados; PR con `Closes #22`
 
 ## Riesgos transversales
 - **Migracion** (V9, medium): tabla nueva vacia + indice unico parcial sobre `balance_movements` (sin filas `WEEK_CLOSURE`
@@ -191,6 +191,8 @@ Rama `feature/GH-22-lock-closed-weeks`, desde develop con la fase 2 mergeada (y 
 - 2026-12-07 — fase 1 (#19) implementada en rama `feature/GH-19-week-overview`: `./mvnw clean verify` verde (645 tests, 0 fallos); pendiente PR con `Closes #19`.
 - 2026-12-07 — fase 2 (#21) implementada en rama `feature/GH-21-week-closure` (V9, `Clock` bean, cierre + evento, vista con cierre real): `./mvnw clean verify` verde (457 unit + 245 IT, 0 fallos); pendiente revisión (riesgo high) y PR con `Closes #21`.
 - 2026-12-07 — fase 2 (#21) corrección acotada tras revisión opus/high: movimientos aplicados en orden (employeeId, assignment id), violación de `uq_balance_movements_week_closure` → `WEEK_CLOSURE_MOVEMENT_ALREADY_EXISTS` en balance y `WEEK_ALREADY_CLOSED` 409 en el cierre, `closed_at` sin `default now()`. Rebasada sobre develop `4e0edf4` (#16) sin conflictos; V9 sigue libre. `./mvnw clean verify` verde (467 unit + 248 IT).
+- 2026-12-07 — fase 2 (#21) mergeada (PR #63). Fase 3 (#22) implementada en rama `feature/GH-22-lock-closed-weeks`: `WeekLockGuard` + `WeekClosedException` en shared, adaptador en `week` (lock compartido), guard en las 8 operaciones, spec con 409 `WEEK_CLOSED`; `./mvnw clean verify` verde (475 unit + 266 IT, 0 fallos); pendiente revisión y PR con `Closes #22`. El filtro de #17 queda como gancho (`closedWeeks`).
+- 2026-12-07 — fase 3 (#22): corrección acotada tras revisión opus (corrections: 1 para esta fase): el IT de concurrencia espera a un waiter en `pg_locks` antes de confirmar la edición; descripciones de spec y nota de `closedWeeks` en AGENTS.md. `./mvnw clean verify` verde.
 
 ## Decisiones del usuario (2026-12-07)
 - D18: no se congela el horario al cerrar; la vista de una semana cerrada muestra el horario efectivo actual.
@@ -208,3 +210,8 @@ Rama `feature/GH-22-lock-closed-weeks`, desde develop con la fase 2 mergeada (y 
 - Candidato `a876c8c211ed402c` (base `ba48222`), revisión opus riesgo high: approved-with-notes, sin bloqueantes. Verificado: una sola transacción (rollback ITs reales), lock exclusivo antes de la comprobación y la lectura del plan, signo planned − contracted, diferencia 0 sin movimiento pero en el evento, `WEEK_NOT_ENDED` (lunes 00:00 cerrable), evento solo tras commit, cascade coherente con D6.
 - Corrección única: movimientos aplicados por `employeeId` (evita deadlock entre cierres de tiendas con empleados compartidos); violación del índice parcial → 409 `WEEK_ALREADY_CLOSED`; `closedAt` ya consistente (auditoría truncada a µs, cubierto por IT); `default now()` eliminado de V9.
 - Rebasado sobre develop `4e0edf4` (#16) sin conflictos. Candidato final `c8d89d7b388bd011`. Tests: 467 unit + 248 IT.
+
+## Recibo de revisión — fase 3 (#22)
+- Candidato `ba954b661afaa6fd` (base `2bae907`), revisión opus riesgo medium-high: approved-with-notes, sin bloqueantes. Cobertura completa de las 8 escrituras; sin ciclos de deadlock (cada transacción toma como mucho un advisory lock y siempre antes de los row locks; el cierre solo bloquea filas de employees, los editores solo advisory + filas de asignaciones); orden de errores 400 → 404 → WEEK_CLOSED → otros 409 → 412.
+- Corrección única: `WeekLockConcurrencyIT` espera a ver el waiter en `pg_locks` antes de liberar; descripciones de la spec (`EmployeeAlreadyAssigned`, `deleteWeekSchedule`); nota en AGENTS.md sobre `closedWeeks` para #17. Candidato final `370332d545d2aa42`.
+- Tests: 475 unit + 266 IT.
