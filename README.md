@@ -59,13 +59,50 @@ The API is versioned by path (`/api/v1`).
 
 - Swagger UI: http://localhost:8080/swagger-ui/index.html (serves the spec above; `/v3/api-docs` is disabled).
 - Stores: `GET/POST /api/v1/stores` (paginated list with `page` and `size`), `GET/PUT/DELETE /api/v1/stores/{id}`.
-- Errors are `application/problem+json`; validation errors include `errors: [{field, code, message}]`
-  (`code` is stable, `message` is human-readable).
+- Errors are `application/problem+json`; see [Errors](#errors).
 - Updates and deletes use optimistic concurrency: every store response carries its `version`, and
   `PUT`/`DELETE` require `If-Match` with that number (`428` if missing, `400` if it is not a non-negative integer,
   `412` if it does not match the current version). There are no `ETag` or `Location` headers.
 - Store ids are UUID v7, assigned by Hibernate when the store is persisted.
 - Error messages are always in English, regardless of `Accept-Language`; use `code` for client logic.
+
+## Errors
+
+Error responses are `application/problem+json` (RFC 9457; a `406` may fall back to another type when the client's `Accept` excludes it) with `type` (`about:blank`), `title`, `status`,
+`detail` and `instance`. Messages are in English regardless of `Accept-Language`, and bodies never include stack
+traces or internal exception details (unexpected errors are logged on the server); the `detail` of 404 and 409 is a
+client-facing domain message.
+
+| Status | When |
+|---|---|
+| 400 | Invalid body, parameter or header; malformed JSON. Includes `errors` for validation failures |
+| 404 | Resource not found, or no such route |
+| 405 | Method not supported for the route (with an `Allow` header) |
+| 406 | The `Accept` header cannot be satisfied |
+| 409 | A business rule was violated. Includes `code` |
+| 412 / 428 | `If-Match` version mismatch / missing (see Stores) |
+| 415 | `Content-Type` not supported |
+| 500 | Unexpected error; `detail` is always `An unexpected error occurred.` |
+
+Two kinds of stable codes, which are different things:
+- `errors: [{field, code, message}]` (400): `code` is the violated constraint or invariant (`NotNull`, `Size`, `Blank`...).
+- `code` at the root (409): UPPER_SNAKE_CASE business rule (`SHIFT_OVERLAP`, `WEEK_CLOSED`...). A rule may add
+  extension members at the root, such as `conflictingShiftIds`.
+
+```json
+{"type":"about:blank","title":"Bad Request","status":400,"detail":"Invalid request content.",
+ "instance":"/api/v1/stores","errors":[{"field":"name","code":"Blank","message":"name must not be blank"}]}
+```
+```json
+{"type":"about:blank","title":"Conflict","status":409,"detail":"The shift overlaps another shift of the employee",
+ "instance":"/api/v1/shifts","code":"SHIFT_OVERLAP","conflictingShiftIds":["0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70"]}
+```
+```json
+{"type":"about:blank","title":"Internal Server Error","status":500,"detail":"An unexpected error occurred.",
+ "instance":"/api/v1/stores"}
+```
+
+Errors raised outside Spring MVC (servlet filters) are not covered and still go through Boot's `/error`.
 
 ## Architecture
 

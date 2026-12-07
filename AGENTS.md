@@ -77,10 +77,20 @@ com.frcalderon.shiftplanner
   implementan la interfaz generada sin anotaciones de mapeo propias; nunca se edita lo generado, se
   cambia la spec.
 - Versionado por ruta vía `servers` de la spec (`/api/v1`); un cambio incompatible requiere `v2`.
-- Errores: un `@RestControllerAdvice(assignableTypes = XController.class)` por contexto que extiende
-  `ResponseEntityExceptionHandler` y responde `application/problem+json` (errores de validación con
-  `errors: [{field, code, message}]`; `code` es estable —nombre de la constraint o del invariante de
-  dominio— y `message` es solo legible, siempre en inglés). Más adelante habrá además un handler genérico (#5) para lo transversal.
+- Errores: todo es `application/problem+json`. `GlobalExceptionHandler` (`shared`, `@Order(LOWEST_PRECEDENCE)`) es el
+  catch-all (500 genérico, sin filtrar detalles, con log) y cubre lo transversal (405, 415, ruta inexistente...).
+  Cada contexto tiene un `@RestControllerAdvice(assignableTypes = XController.class)` que extiende
+  `ApiExceptionHandler` y lleva `@Order(ApiExceptionHandler.CONTEXT_ORDER)` (obligatorio; lo exige `ArchitectureTest`).
+  `ApiExceptionHandler` ya traduce las bases de `shared/domain/exception`: `ResourceNotFoundException` → 404,
+  `BusinessRuleViolationException` (`code` UPPER_SNAKE_CASE + propiedades extra) → 409 y `DomainValidationException`
+  → 400 con `errors: [{field, code, message}]`; las excepciones de contexto extienden esas bases y el handler del
+  contexto solo añade lo específico. `FieldError.code` es estable —nombre de la constraint o del invariante— y
+  `message` es solo legible, siempre en inglés. Para 401/403 (#27/#28): `AuthenticationEntryPoint` y
+  `AccessDeniedHandler` escriben este mismo formato, y el global debe añadir handlers explícitos de
+  `AuthenticationException` (401) y `AccessDeniedException` (403) o el catch-all los convertiría en 500.
+- Usa las bases de excepción compartidas, no `@ResponseStatus` (detrás del catch-all acabaría en 500). Los valores de
+  las propiedades extra de `BusinessRuleViolationException` deben ser escalares, UUID o listas de ellos (nunca
+  nulos ni objetos de dominio).
 - Las reglas de negocio de los datos (p. ej. nombre no en blanco) viven en el
   dominio (`InvalidStoreException` con campo + `code`), no en `pattern` de la spec; la spec solo lleva
   límites de longitud/obligatoriedad.
