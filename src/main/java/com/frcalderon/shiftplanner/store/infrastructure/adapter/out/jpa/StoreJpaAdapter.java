@@ -3,14 +3,15 @@ package com.frcalderon.shiftplanner.store.infrastructure.adapter.out.jpa;
 import java.util.Optional;
 import java.util.UUID;
 
-import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Component;
 
 import com.frcalderon.shiftplanner.shared.domain.PageResult;
+import com.frcalderon.shiftplanner.shared.infrastructure.adapter.out.jpa.ConstraintViolations;
 import com.frcalderon.shiftplanner.store.domain.Store;
+import com.frcalderon.shiftplanner.store.domain.exception.StoreHasAssignmentsException;
 import com.frcalderon.shiftplanner.store.domain.exception.StoreHasBalanceMovementsException;
 import com.frcalderon.shiftplanner.store.domain.repository.StoreRepository;
 
@@ -18,6 +19,7 @@ import com.frcalderon.shiftplanner.store.domain.repository.StoreRepository;
 class StoreJpaAdapter implements StoreRepository {
 
 	private static final String BALANCE_MOVEMENTS_FK = "fk_balance_movements_store";
+	private static final String ASSIGNMENTS_FK_CONSTRAINT = "fk_weekly_assignments_store";
 
 	private final StoreJpaRepository repository;
 	private final StoreJpaMapper mapper;
@@ -52,21 +54,14 @@ class StoreJpaAdapter implements StoreRepository {
 			repository.flush();
 		}
 		catch (DataIntegrityViolationException ex) {
-			if (violatesBalanceMovementsFk(ex)) {
+			if (ConstraintViolations.isViolationOf(ex, BALANCE_MOVEMENTS_FK)) {
 				throw new StoreHasBalanceMovementsException(store.id());
+			}
+			if (ConstraintViolations.isViolationOf(ex, ASSIGNMENTS_FK_CONSTRAINT)) {
+				throw new StoreHasAssignmentsException(store.id());
 			}
 			throw ex;
 		}
-	}
-
-	private static boolean violatesBalanceMovementsFk(DataIntegrityViolationException ex) {
-		for (Throwable cause = ex; cause != null; cause = cause.getCause()) {
-			if (cause instanceof ConstraintViolationException violation
-					&& BALANCE_MOVEMENTS_FK.equals(violation.getConstraintName())) {
-				return true;
-			}
-		}
-		return false;
 	}
 
 }

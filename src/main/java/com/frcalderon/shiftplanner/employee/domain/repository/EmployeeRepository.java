@@ -1,6 +1,8 @@
 package com.frcalderon.shiftplanner.employee.domain.repository;
 
 import java.math.BigDecimal;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -12,6 +14,8 @@ public interface EmployeeRepository {
 	Employee save(Employee employee);
 
 	Optional<Employee> findById(UUID id);
+
+	List<Employee> findAllById(Collection<UUID> ids);
 
 	PageResult<Employee> findAll(int page, int size);
 
