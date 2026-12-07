@@ -1,11 +1,18 @@
 package com.frcalderon.shiftplanner.balance.infrastructure.adapter.out.jpa;
 
+import java.time.Instant;
+import java.util.UUID;
+
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Component;
 
 import com.frcalderon.shiftplanner.balance.domain.BalanceMovement;
+import com.frcalderon.shiftplanner.balance.domain.BalanceMovementType;
 import com.frcalderon.shiftplanner.balance.domain.repository.BalanceMovementRepository;
 import com.frcalderon.shiftplanner.employee.domain.exception.EmployeeNotFoundException;
+import com.frcalderon.shiftplanner.shared.domain.PageResult;
 import com.frcalderon.shiftplanner.shared.infrastructure.adapter.out.jpa.ConstraintViolations;
 
 @Component
@@ -35,6 +42,15 @@ class BalanceMovementJpaAdapter implements BalanceMovementRepository {
 			}
 			throw ex;
 		}
+	}
+
+	@Override
+	public PageResult<BalanceMovement> findByEmployee(UUID employeeId, BalanceMovementType type, Instant fromInclusive,
+			Instant toExclusive, int page, int size) {
+		Page<BalanceMovementJpaEntity> result = repository.findAll(
+				BalanceMovementSpecifications.of(employeeId, type, fromInclusive, toExclusive), PageRequest.of(page, size));
+		return new PageResult<>(result.map(mapper::toDomain).getContent(), result.getNumber(), result.getSize(),
+				result.getTotalElements());
 	}
 
 }

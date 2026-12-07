@@ -1,13 +1,13 @@
 ---
 slug: gh-20-23-24-balance
-state: implementing
+state: ready  # draft | planned | implementing | checking | ready | closed | needs-decision
 size: L
 risk: medium
 plan_approved: yes
-base: 0d6b211
-candidate:
-tests: phase 2 green (test 275, verify 115 IT)
-review: pending
+base: 5bc59ac2783215d721bb89545e5f341155523c30
+candidate: e685191bda7e00b7 # hash del candidato congelado (candidate.sh)
+tests: pass  # pending | pass | fail
+review: approved-with-notes  # pending | approved | approved-with-notes | changes-requested
 corrections: 1
 ---
 
@@ -114,7 +114,7 @@ Tres PRs contra `develop`, en orden 20 -> 23 -> 24, ramas `feature/GH-<n>-<slug>
 - Tests que la demuestran: `ListBalanceMovementsUseCaseTest`; `BalanceMovementJpaAdapterIT` (orden con empates en
   `created_at`, filtros, limites inclusivos de `from`/`to` y paginacion, caso de cambio de hora DST); `BalanceControllerTest` (400
   tipo invalido/`from > to`, 404); `BalanceApiIT` de extremo a extremo.
-- [ ] spec + use case + specs JPA; [ ] tests; [ ] `./mvnw verify`
+- [x] spec + use case + specs JPA; [x] tests; [x] `./mvnw verify`
 - Criterio de hecho: criterio 6 cumplido; PR con `Closes #24`.
 
 ## Riesgos transversales
@@ -160,3 +160,11 @@ Ninguna bloqueante. Supuestos a confirmar cuando convenga: zona horaria `Europe/
 - Corrección única: los errores de dominio del ajuste se reportan en el campo de la petición `hours` (no `hoursAmount`); el texto de `message` no se traduce (el frontend usa `field`/`code`). Verificada por el orquestador. Candidato final `7841f7fff3b61bc4`.
 - Tests: 275 unit + 115 IT.
 - Rebasado sobre develop `72e71dd`: conflicto solo en la spec, resuelto solo con adiciones; candidato `db284305c81bfd6e`; 284 unit + 126 IT.
+- 2026-12-07 — fase 3 (GH-24) implementada: `GET /employees/{employeeId}/balance/movements` (spec, `ListBalanceMovementsUseCase`, `BalanceMovementSpecifications`, bean `ZoneId` con propiedad `app.timezone`, default Europe/Madrid); `./mvnw clean verify` 296 unit + 135 IT OK.
+
+## Recibo de revisión — fase 3 (#24)
+- Candidato `2b26ab8e1a9d6ba3` (base `6e5b1e5`), revisión sonnet riesgo low: approved-with-notes, sin bloqueantes.
+- Ajuste del orquestador: el mensaje de `type` inválido se construye desde `BalanceMovementType.values()` (BalanceControllerTest en verde). Candidato final `1b6bb318f9b3d8b4`.
+- Notas aceptadas: `from > to` (400) antes que 404; filtro `type` tras el escaneo del índice; enum por `$ref` opcional.
+- Tests: 296 unit + 135 IT.
+- Rebasado sobre develop `5bc59ac` (#13, #50): conflictos en `BalanceMovementJpaAdapter` (se usa el helper compartido `ConstraintViolations.isViolationOf` y se conservan `findByEmployee`) y en el yaml de OpenAPI (se conservan ambos bloques, rutas de assignments y de movements). Candidato `e685191bda7e00b7`. Tests: 341 unit + 155 IT.
