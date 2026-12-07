@@ -29,6 +29,8 @@ paths:
                   $ref: '#/components/examples/StorePage'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
     post:
       tags: [Stores]
       operationId: createStore
@@ -54,6 +56,8 @@ paths:
                   $ref: '#/components/examples/CreatedStoreResponse'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
   /stores/{id}:
     parameters:
       - $ref: '#/components/parameters/StoreId'
@@ -75,6 +79,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '404':
           $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
     put:
       tags: [Stores]
       operationId: updateStore
@@ -112,6 +118,8 @@ paths:
           $ref: '#/components/responses/PreconditionFailed'
         '428':
           $ref: '#/components/responses/PreconditionRequired'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
     delete:
       tags: [Stores]
       operationId: deleteStore
@@ -131,6 +139,8 @@ paths:
           $ref: '#/components/responses/PreconditionFailed'
         '428':
           $ref: '#/components/responses/PreconditionRequired'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
 components:
   parameters:
     IfMatch:
@@ -237,6 +247,36 @@ components:
           examples:
             missingIfMatch:
               $ref: '#/components/examples/PreconditionRequiredProblem'
+    Conflict:
+      description: A business rule was violated; `code` identifies the rule and extra members describe it
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/BusinessProblemDetail'
+          examples:
+            ruleViolated:
+              $ref: '#/components/examples/ConflictProblem'
+        application/json:
+          schema:
+            $ref: '#/components/schemas/BusinessProblemDetail'
+          examples:
+            ruleViolated:
+              $ref: '#/components/examples/ConflictProblem'
+    InternalServerError:
+      description: Unexpected error; the body never includes internal details
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+          examples:
+            unexpected:
+              $ref: '#/components/examples/InternalServerErrorProblem'
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+          examples:
+            unexpected:
+              $ref: '#/components/examples/InternalServerErrorProblem'
   schemas:
     StoreRequest:
       type: object
@@ -345,6 +385,19 @@ components:
               type: array
               items:
                 $ref: '#/components/schemas/FieldError'
+    BusinessProblemDetail:
+      allOf:
+        - $ref: '#/components/schemas/ProblemDetail'
+        - type: object
+          required: [code]
+          properties:
+            code:
+              type: string
+              pattern: '^[A-Z][A-Z0-9_]*$'
+              description: |
+                Stable UPPER_SNAKE_CASE code of the violated business rule (for example `SHIFT_OVERLAP`).
+                Each rule may add extra members at the root of the body (for example `conflictingShiftIds`);
+                they are documented per operation.
     FieldError:
       type: object
       required: [field, code, message]
@@ -457,3 +510,22 @@ components:
         status: 428
         detail: The If-Match header is required; send the version of the store you last read.
         instance: /api/v1/stores/0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
+    ConflictProblem:
+      summary: Business rule violated
+      value:
+        type: about:blank
+        title: Conflict
+        status: 409
+        detail: The shift overlaps another shift of the employee
+        instance: /api/v1/shifts
+        code: SHIFT_OVERLAP
+        conflictingShiftIds:
+          - 0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
+    InternalServerErrorProblem:
+      summary: Unexpected error
+      value:
+        type: about:blank
+        title: Internal Server Error
+        status: 500
+        detail: An unexpected error occurred.
+        instance: /api/v1/stores

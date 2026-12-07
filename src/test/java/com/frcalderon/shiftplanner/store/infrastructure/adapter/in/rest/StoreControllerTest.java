@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
@@ -26,6 +27,7 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 import com.frcalderon.shiftplanner.shared.domain.Audit;
 import com.frcalderon.shiftplanner.shared.domain.PageResult;
+import com.frcalderon.shiftplanner.shared.domain.exception.BusinessRuleViolationException;
 import com.frcalderon.shiftplanner.store.application.usecase.CreateStoreUseCase;
 import com.frcalderon.shiftplanner.store.application.usecase.DeleteStoreUseCase;
 import com.frcalderon.shiftplanner.store.application.usecase.GetStoreUseCase;
@@ -232,6 +234,37 @@ class StoreControllerTest {
 
 		assertThat(result).hasStatus(404).hasContentType(PROBLEM_JSON).bodyJson()
 				.extractingPath("$.detail").isEqualTo("Store not found: " + id);
+	}
+
+	@Test
+	void unexpectedFailureReturns500ProblemWithoutLeakingTheMessage() {
+		given(getStore.get(id)).willThrow(new IllegalStateException("secret internal detail"));
+
+		var result = mvc.get().uri("/api/v1/stores/{id}", id).exchange();
+
+		assertThat(result).hasStatus(500).hasContentType(PROBLEM_JSON).bodyJson()
+				.extractingPath("$.detail").isEqualTo("An unexpected error occurred.");
+		assertThat(result).bodyText().doesNotContain("secret internal detail");
+	}
+
+	@Test
+	void businessRuleViolationReturns409FromTheContextAdvice() {
+		given(getStore.get(id)).willThrow(new StoreRuleViolation());
+
+		var result = mvc.get().uri("/api/v1/stores/{id}", id).exchange();
+
+		assertThat(result).hasStatus(409).hasContentType(PROBLEM_JSON);
+		assertThat(result).bodyJson().extractingPath("$.code").isEqualTo("STORE_RULE");
+		assertThat(result).bodyJson().extractingPath("$.detail").isEqualTo("Rule violated");
+		assertThat(result).bodyJson().extractingPath("$.storeId").isEqualTo(id.toString());
+	}
+
+	private class StoreRuleViolation extends BusinessRuleViolationException {
+
+		StoreRuleViolation() {
+			super("STORE_RULE", "Rule violated", Map.of("storeId", id));
+		}
+
 	}
 
 	@Test
