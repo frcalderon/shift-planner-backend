@@ -4,10 +4,10 @@ Backend for planning employee shifts across stores. Built with Java 25 and Sprin
 
 ## Running locally
 
-Requirements: Java 25 and Docker (for the PostgreSQL database).
+Requirements: Java 25 and Docker (for PostgreSQL and Keycloak).
 
 ```bash
-docker compose up -d     # start PostgreSQL
+docker compose up -d     # start PostgreSQL and Keycloak
 ./mvnw spring-boot:run   # start the app on http://localhost:8080
 ./mvnw test              # run the tests
 ```
@@ -50,6 +50,57 @@ The compose service itself reads `POSTGRES_DB`, `POSTGRES_USER` and `POSTGRES_PA
 Schema changes are Flyway migrations in `src/main/resources/db/migration` (`V<n>__<description>.sql`), applied
 automatically at startup. Hibernate runs with `ddl-auto=validate`: it never changes the schema, it only checks
 that the entities match it.
+
+## Authentication (Keycloak)
+
+Identities live in [Keycloak](https://www.keycloak.org/) (self-hosted OIDC); the backend stores no users or
+passwords. Locally, `docker compose up -d` (or `./mvnw spring-boot:run`) starts Keycloak on
+http://localhost:8180 with the realm `shift-planner` imported from `keycloak/realm-shift-planner.json`
+(`start-dev`, embedded database, no volume: recreating the container re-imports the realm). The image is pinned in
+`docker-compose.yml`, which is also where the integration tests read it from.
+
+Dev-only credentials (they live in the versioned realm file):
+
+| What | Value |
+|---|---|
+| Keycloak console (`master` realm) | `admin` / `admin` |
+| User with role `ADMIN` | `admin` / `admin` |
+| User with role `MANAGER` | `manager` / `manager` |
+| Client `shift-planner-web` | public, Authorization Code + PKCE (S256), redirect `http://localhost:5173/*` |
+| Client `shift-planner-cli` | public, direct access grants (`curl`, Swagger, tests) |
+| Client `shift-planner-backend` | confidential, service account, secret `dev-backend-secret` |
+
+Access tokens carry `iss`, `aud` = `shift-planner-api` and `realm_access.roles`. Get one with:
+
+```bash
+curl -s http://localhost:8180/realms/shift-planner/protocol/openid-connect/token \
+  -d client_id=shift-planner-cli -d grant_type=password -d username=admin -d password=admin
+```
+
+The service account of `shift-planner-backend` is read-only: client roles `view-users` and `query-users` of
+`realm-management`, plus `view-realm` (Keycloak requires it to list the users of a realm role). It is used by the
+backend to list managers; its secret is a deployment secret (`KEYCLOAK_ADMIN_CLIENT_SECRET`).
+
+### Production setup
+
+Do not import the dev realm file in production: it contains dev users, known passwords, a public client with direct
+access grants (`shift-planner-cli`) and a fixed client secret. Set the realm up in Keycloak instead:
+
+1. Create the realm `shift-planner` and the realm roles `ADMIN` and `MANAGER`.
+2. Create a client scope `shift-planner-api` with an *Audience* mapper (included custom audience
+   `shift-planner-api`, add to access token) and make it a default scope of the clients below.
+3. Create the public client `shift-planner-web`: standard flow only, PKCE method `S256`, the real redirect URIs,
+   web origins and post-logout redirect URIs of the frontend.
+4. Create a client scope `kc-admin-api` (type Default, include in token scope) with a mapper of type *Admin API
+   audience* (`oidc-admin-api-audience-mapper`, add to access token). Without it Keycloak rejects the Admin API
+   calls of the backend with 401, because the token lacks the audience `<keycloak-url>/admin/realms/shift-planner`.
+5. Create the confidential client `shift-planner-backend`: service accounts only (no standard or direct grant), a
+   generated secret, default scopes `roles` (required: it puts the `realm-management` roles in the token) and
+   `kc-admin-api`, and assign its service account the `realm-management` roles `view-users`, `query-users` and
+   `view-realm` (nothing else).
+6. Create the first user, set a real password and assign the realm role `ADMIN`. Managers are users with the
+   realm role `MANAGER`. Do not create `shift-planner-cli`, `admin` or `manager` dev users.
+7. Keep access token lifespans short (5-15 minutes); disabling a user takes effect when its token expires.
 
 ## API
 

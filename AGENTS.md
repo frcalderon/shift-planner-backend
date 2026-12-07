@@ -9,7 +9,8 @@ asignaciones, turnos, consolidación semanal y saldo de horas). API REST para el
 - Starters: `webmvc`, `validation`, `actuator`; Lombok (versión gestionada por Boot)
 - BD: PostgreSQL 18 + Flyway (migraciones en `src/main/resources/db/migration`), JPA con `ddl-auto: validate`
   y `open-in-view: false`; `docker-compose.yml` en la raíz
-- Tests: JUnit 5, Spring Boot test slices, ArchUnit, Testcontainers 2.x (`postgres:18`)
+- Identidad: Keycloak (imagen fijada en `docker-compose.yml`, puerto 8180, realm `keycloak/realm-shift-planner.json`)
+- Tests: JUnit 5, Spring Boot test slices, ArchUnit, Testcontainers 2.x (`postgres:18`, Keycloak)
 
 ## Comandos
 | Acción | Comando |
@@ -17,7 +18,7 @@ asignaciones, turnos, consolidación semanal y saldo de horas). API REST para el
 | Compilar | `./mvnw -q compile` |
 | Tests unitarios y de slice | `./mvnw test` (sin Docker) |
 | Suite completa | `./mvnw verify` (requiere Docker: ejecuta los `*IT` con failsafe) |
-| Levantar la BD | `docker compose up -d` (`spring-boot:run` también la levanta) |
+| Levantar BD y Keycloak | `docker compose up -d` (`spring-boot:run` también los levanta) |
 | Arrancar en local | `./mvnw spring-boot:run` (perfil `dev` por defecto) |
 | Comprobar que ha levantado | `curl http://localhost:8080/actuator/health` |
 | Formatear / lint | TODO — no configurado |
