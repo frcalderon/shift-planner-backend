@@ -888,6 +888,35 @@ paths:
           $ref: '#/components/responses/PreconditionRequired'
         '500':
           $ref: '#/components/responses/InternalServerError'
+  /assignments/{assignmentId}/hours:
+    parameters:
+      - $ref: '#/components/parameters/AssignmentIdPath'
+    get:
+      tags: [Assignments]
+      operationId: getAssignmentHours
+      summary: Get the contracted and planned hours of an assignment
+      description: >-
+        `plannedHours` is the sum of the durations of the assignment's shifts (split shifts add up; 0.00 without
+        shifts) and `difference` is `plannedHours - contractedHours`, so it is negative while hours are still missing.
+        All three values have 2 decimals.
+      responses:
+        '200':
+          description: Hours of the assignment
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssignmentHours'
+              examples:
+                hours:
+                  $ref: '#/components/examples/AssignmentHours'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
 components:
   parameters:
     IfMatch:
@@ -1736,6 +1765,22 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ShiftResponse'
+    AssignmentHours:
+      type: object
+      required: [contractedHours, plannedHours, difference]
+      properties:
+        contractedHours:
+          type: number
+          description: Always rendered with 2 decimals
+          example: 30.00
+        plannedHours:
+          type: number
+          description: Sum of the durations of the shifts; always rendered with 2 decimals
+          example: 25.50
+        difference:
+          type: number
+          description: '`plannedHours - contractedHours` (negative when hours are missing); always rendered with 2 decimals'
+          example: -4.50
   examples:
     StoreRequest:
       summary: Store data
@@ -2113,3 +2158,9 @@ components:
             createdBy: system
             updatedAt: '2026-10-22T09:15:30.123456Z'
             updatedBy: system
+    AssignmentHours:
+      summary: 4.50 hours still to plan
+      value:
+        contractedHours: 30.00
+        plannedHours: 25.50
+        difference: -4.50

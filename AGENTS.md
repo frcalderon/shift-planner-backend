@@ -123,6 +123,9 @@ com.frcalderon.shiftplanner
   por nombre con `shared/infrastructure/adapter/out/jpa/ConstraintViolations.isViolationOf`.
   Los turnos (`Shift`) cuelgan de la asignación con `on delete cascade`; las reglas que dependan de otros datos (solape, horario de
   tienda, semana bloqueada) van en `planning/application/rule/ShiftRules`, invocado por `CreateShiftUseCase` y `UpdateShiftUseCase`.
+  Las horas planificadas se calculan solo con `planning/domain/PlannedHours` (`of` y `byAssignment`, minutos en `long` → `BigDecimal` de 2
+  decimales); las vistas por lote (#19/#21) cargan los turnos con `ShiftRepository.findByAssignmentIds` (una consulta) y agrupan con
+  `PlannedHours.byAssignment`, nunca una consulta por asignación.
 - Seguridad (#27): resource server OAuth2 sin estado (`shared/infrastructure/config/SecurityConfig`, `@EnableMethodSecurity`).
   Todo exige `Authorization: Bearer` salvo `/actuator/health/**` y, solo con `springdoc.swagger-ui.enabled=true`,
   Swagger y `/openapi/**`; cualquier ruta nueva queda protegida por defecto. Los JWT de Keycloak se validan en local

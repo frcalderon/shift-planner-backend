@@ -29,8 +29,10 @@ import com.frcalderon.shiftplanner.shared.infrastructure.config.SecurityConfig;
 import com.frcalderon.shiftplanner.employee.domain.exception.EmployeeNotFoundException;
 import com.frcalderon.shiftplanner.planning.application.usecase.CreateAssignmentUseCase;
 import com.frcalderon.shiftplanner.planning.application.usecase.DeleteAssignmentUseCase;
+import com.frcalderon.shiftplanner.planning.application.usecase.GetAssignmentHoursUseCase;
 import com.frcalderon.shiftplanner.planning.application.usecase.ListWeekAssignmentsUseCase;
 import com.frcalderon.shiftplanner.planning.application.usecase.UpdateAssignmentUseCase;
+import com.frcalderon.shiftplanner.planning.domain.AssignmentHours;
 import com.frcalderon.shiftplanner.planning.domain.WeeklyAssignment;
 import com.frcalderon.shiftplanner.planning.domain.exception.AssignmentNotFoundException;
 import com.frcalderon.shiftplanner.planning.domain.exception.EmployeeAlreadyAssignedException;
@@ -62,6 +64,9 @@ class AssignmentControllerTest {
 
 	@MockitoBean
 	private DeleteAssignmentUseCase deleteAssignment;
+
+	@MockitoBean
+	private GetAssignmentHoursUseCase getAssignmentHours;
 
 	private final UUID storeId = UUID.randomUUID();
 	private final UUID employeeId = UUID.randomUUID();
@@ -277,6 +282,33 @@ class AssignmentControllerTest {
 
 		assertThat(result).hasStatus(401).hasContentType("application/problem+json")
 				.hasHeader("WWW-Authenticate", "Bearer");
+	}
+
+	@Test
+	void hoursReturnsContractedPlannedAndDifferenceWithTwoDecimals() throws Exception {
+		given(getAssignmentHours.get(assignment.id()))
+				.willReturn(new AssignmentHours(new BigDecimal("30.00"), new BigDecimal("25.50")));
+
+		var result = mvc.get().with(admin()).uri("/api/v1/assignments/{id}/hours", assignment.id()).exchange();
+
+		assertThat(result).hasStatus(200);
+		assertThat(result.getResponse().getContentAsString())
+				.contains("\"contractedHours\":30.00", "\"plannedHours\":25.50", "\"difference\":-4.50");
+	}
+
+	@Test
+	void hoursOfAMissingAssignmentReturns404() {
+		given(getAssignmentHours.get(assignment.id())).willThrow(new AssignmentNotFoundException(assignment.id()));
+
+		assertThat(mvc.get().with(admin()).uri("/api/v1/assignments/{id}/hours", assignment.id()).exchange())
+				.hasStatus(404).hasContentType(PROBLEM_JSON);
+	}
+
+	@Test
+	void hoursWithoutTokenReturns401() {
+		assertThat(mvc.get().uri("/api/v1/assignments/{id}/hours", assignment.id()).exchange()).hasStatus(401)
+				.hasContentType(PROBLEM_JSON);
+		verifyNoInteractions(getAssignmentHours);
 	}
 
 }

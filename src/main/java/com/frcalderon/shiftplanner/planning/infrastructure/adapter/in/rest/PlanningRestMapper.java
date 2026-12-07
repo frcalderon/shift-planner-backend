@@ -11,6 +11,7 @@ import org.mapstruct.ReportingPolicy;
 
 import com.frcalderon.shiftplanner.planning.application.usecase.ListWeekAssignmentsUseCase;
 import com.frcalderon.shiftplanner.planning.domain.WeeklyAssignment;
+import com.frcalderon.shiftplanner.shared.infrastructure.adapter.in.rest.v1.model.AssignmentHours;
 import com.frcalderon.shiftplanner.shared.infrastructure.adapter.in.rest.v1.model.AssignmentList;
 import com.frcalderon.shiftplanner.shared.infrastructure.adapter.in.rest.v1.model.AssignmentListItem;
 import com.frcalderon.shiftplanner.shared.infrastructure.adapter.in.rest.v1.model.AssignmentResponse;
@@ -36,6 +37,9 @@ interface PlanningRestMapper {
 	@Mapping(target = "contractedHours", source = "assignment.contractedHours")
 	@Mapping(target = "version", source = "assignment.audit.version")
 	AssignmentListItem toItem(ListWeekAssignmentsUseCase.Item item);
+
+	@Mapping(target = "difference", expression = "java(hours.difference())")
+	AssignmentHours toHoursResponse(com.frcalderon.shiftplanner.planning.domain.AssignmentHours hours);
 
 	default AssignmentList toList(List<ListWeekAssignmentsUseCase.Item> items) {
 		return new AssignmentList(items.stream().map(this::toItem).toList());

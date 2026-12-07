@@ -1,13 +1,13 @@
 ---
 slug: gh-13-14-18-assignments-shifts
-state: implementing  # draft | planned | implementing | checking | ready | closed | needs-decision
+state: ready  # draft | planned | implementing | checking | ready | closed | needs-decision
 size: L                 # S | M | L
 risk: medium            # low | medium | high
 plan_approved: yes       # yes cuando el usuario aprueba el plan
-base: 06ee239           # origin/develop (stores, employees, errores genericos)
-candidate:              # hash del candidato congelado (candidate.sh)
+base: b4f1e8b56e442d8de26cae14b5ab1a4534497a55
+candidate: c69bd24af2b0d425 # hash del candidato congelado (candidate.sh)
 tests: pass  # pending | pass | fail
-review: pending         # pending | approved | approved-with-notes | changes-requested
+review: approved-with-notes  # pending | approved | approved-with-notes | changes-requested
 corrections: 1          # maximo 1
 ---
 
@@ -127,9 +127,9 @@ Rama `feature/GH-18-assignment-hours`. Parte de `develop` con #13 y #14 mergeada
   - `planning/infrastructure/adapter/in/rest/AssignmentHoursController` (o metodo en `AssignmentController`); spec: `/assignments/{id}/hours`, schema `AssignmentHours`
   - `AGENTS.md`: nota de que #19/#21 deben usar `PlannedHours`/`findByAssignmentIds`
 - Tests que la demuestran: `PlannedHoursTest` (sin turnos = `0.00`, `09:45–14:00` = `4.25`, turno partido `09:00–13:00 + 17:00–21:00` = `8.00`, `00:15` = `0.25`, escala siempre 2, `byAssignment` agrupa y devuelve entrada para asignaciones sin turnos solo si se piden); `AssignmentHoursTest` (`difference` positiva, negativa y cero); caso de uso (404); `@WebMvcTest`; IT: asignacion con turnos partidos, diferencia negativa/positiva, otro empleado no influye, `findByAssignmentIds` en una consulta
-- [ ] Calculo en dominio + lote
-- [ ] Caso de uso, endpoint y spec
-- [ ] `./mvnw verify` en verde. Hecho cuando: criterios #18 verificados (unit + IT)
+- [x] Calculo en dominio + lote
+- [x] Caso de uso, endpoint y spec
+- [x] `./mvnw verify` en verde. Hecho cuando: criterios #18 verificados (unit + IT)
 
 ### Riesgos transversales
 - **Migraciones** (medium): dos tablas nuevas y vacias, sin expand/contract; compensacion con `drop table`. Numeracion V6/V7 provisional (V4/V5 de schedule); renumerar en el rebase antes de abrir cada PR. FK restrict sobre `stores`/`employees` cambia el comportamiento del DELETE existente: hoy no hay asignaciones, asi que sin impacto en datos.
@@ -154,6 +154,7 @@ Ninguna bloqueante. Defaults elegidos que el usuario puede revertir al aprobar: 
 - 2026-12-07 — Fase 2 (#14) implementada sobre develop 631b7ca: `V8__create_shifts.sql` (FK cascade a `weekly_assignments`), `Shift`, `ShiftRules` (punto de extensión #15/#16/#22 invocado en alta y edición), `GetAssignmentUseCase`, `findByAssignmentIds`, CRUD `/shifts`, spec. `./mvnw clean verify`: 355 unit + 162 IT ok. Sin commit.
 - 2026-12-07 — Corrección acotada #14 (corrections: 1): `findByAssignmentIds` ordenado (asignación, día, inicio, id) con IT de orden y colección vacía; nota en `TODO(#15)` sobre excluir el propio turno en edición; `parseDay` lanza `InvalidShiftException(dayOfWeek, Range)` en vez de `DateTimeException`.
 - 2026-12-07 — Rebase #14 sobre develop 9389dbf (#27 seguridad, #23/#24, #50): spec regenerada desde develop + bloque Shifts con `401 Unauthorized`, AGENTS.md con ambos párrafos; V8 sigue libre. Tests adaptados a auth (`ShiftApiIT` con `TestTokens` y `createdBy` = admin, caso 401; `ShiftControllerTest` con `SecurityConfig`/`TestJwts`, caso 401) y casos nuevos de PUT `{}` con un error por campo (#50). Sin cambios de producción.
+- 2026-12-07 — Fase 3 (#18) implementada sobre develop b4f1e8b: `PlannedHours` (`of`, `byAssignment`), `AssignmentHours` (`difference`), `GetAssignmentHoursUseCase`, `GET /assignments/{assignmentId}/hours` (en `AssignmentController`, con 401 en la spec), nota en AGENTS.md. Sin migración. `./mvnw clean verify`: 413 unit + 212 IT ok. Sin commit.
 
 ## Aprobación (orquestador, 2026-12-07)
 - Plan aprobado por delegación del usuario. Defaults aceptados: PUT + If-Match en vez de PATCH; listado semanal sin paginar; empleado inexistente en el body → 404.
@@ -175,3 +176,8 @@ Ninguna bloqueante. Defaults elegidos que el usuario puede revertir al aprobar: 
 - Notas aceptadas: `assignmentId` en el body del PUT se ignora (inmutable, cubierto por IT); 400 antes que 404 en POST; fin máximo 23:45 (decisión del usuario).
 - Tests: 355 unit + 162 IT. Pendiente: rebase sobre develop con #27 (seguridad) y adaptar tests a autenticación.
 - Rebasado sobre develop `95b17ad` (incluye #27 seguridad): conflictos solo en spec y AGENTS.md; tests de turnos autenticados (TestTokens/TestJwts, casos 401 y PUT {} de #50); src/main sin cambios fuera de lo revisado; candidato `24cc02f8394f3925`; tests 401 unit + 207 IT.
+
+## Recibo de revisión — fase 3 (#18)
+- Candidato `c69bd24af2b0d425` (base `b4f1e8b`), revisión sonnet riesgo low: approved-with-notes, sin bloqueantes.
+- Notas aceptadas: `divide(60, 2, UNNECESSARY)` es exacto por la rejilla de 15 min (si se relajara, fallaría en vez de redondear); `PlannedHours.byAssignment` omite asignaciones sin turnos — #19/#21 deben usar `0.00` por defecto (lo recoge su plan).
+- Tests: 413 unit + 212 IT.
