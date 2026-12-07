@@ -121,6 +121,8 @@ com.frcalderon.shiftplanner
   asignación se edita con `PUT /assignments/{id}` + `If-Match` (solo `contractedHours`), el listado semanal no se pagina y
   una semana ISO inválida da 400 antes de consultar tienda o empleado. Los adaptadores JPA detectan violaciones de constraint
   por nombre con `shared/infrastructure/adapter/out/jpa/ConstraintViolations.isViolationOf`.
+  Los turnos (`Shift`) cuelgan de la asignación con `on delete cascade`; las reglas que dependan de otros datos (solape, horario de
+  tienda, semana bloqueada) van en `planning/application/rule/ShiftRules`, invocado por `CreateShiftUseCase` y `UpdateShiftUseCase`.
 - Seguridad (#27): resource server OAuth2 sin estado (`shared/infrastructure/config/SecurityConfig`, `@EnableMethodSecurity`).
   Todo exige `Authorization: Bearer` salvo `/actuator/health/**` y, solo con `springdoc.swagger-ui.enabled=true`,
   Swagger y `/openapi/**`; cualquier ruta nueva queda protegida por defecto. Los JWT de Keycloak se validan en local

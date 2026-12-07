@@ -8,7 +8,7 @@ base: 06ee239           # origin/develop (stores, employees, errores genericos)
 candidate:              # hash del candidato congelado (candidate.sh)
 tests: pass  # pending | pass | fail
 review: pending         # pending | approved | approved-with-notes | changes-requested
-corrections: 0          # maximo 1
+corrections: 1          # maximo 1
 ---
 
 # GH-13/14/18 — Asignaciones semanales, turnos y horas planificadas
@@ -113,10 +113,10 @@ Rama `feature/GH-14-shifts`. Parte de `develop` con #13 mergeada.
   - `planning/infrastructure/adapter/in/rest/{ShiftController, mapper de HH:mm}`; `PlanningExceptionHandler.assignableTypes` ampliado
   - Spec: tag `Shifts`, paths `/assignments/{assignmentId}/shifts` (GET), `/shifts` (POST), `/shifts/{id}` (GET, PUT, DELETE), schemas `ShiftCreateRequest`, `ShiftUpdateRequest`, `ShiftResponse`, `ShiftList`
 - Tests que la demuestran: `ShiftTest` (valido; `09:07`, segundos, `start==end`, `start>end`, dia 0/8, nulos; `durationMinutes`); casos de uso (404 asignacion, `ShiftRules` invocado en alta y edicion con el candidato, update/delete 404); `@WebMvcTest` (201/200/204, `errors[].field/code` para `startTime`/`endTime`/`dayOfWeek`, formato `HH:mm` invalido, 412/428); `ShiftJpaAdapterIT`; `ShiftApiIT`: ciclo completo, turnos partidos en el mismo dia permitidos, listado ordenado por dia/hora, `check` de BD, **borrar la asignacion borra sus turnos (cascada)**, turnos de otra asignacion no aparecen
-- [ ] Migracion + persistencia
-- [ ] Dominio, `ShiftRules` (punto de extension), casos de uso
-- [ ] Controller + spec + handler
-- [ ] `./mvnw verify` en verde. Hecho cuando: criterios #14 verificados en IT
+- [x] Migracion + persistencia
+- [x] Dominio, `ShiftRules` (punto de extension), casos de uso
+- [x] Controller + spec + handler
+- [x] `./mvnw verify` en verde. Hecho cuando: criterios #14 verificados en IT
 
 ### Fase 3 (issue #18) — Horas planificadas y diferencia
 Rama `feature/GH-18-assignment-hours`. Parte de `develop` con #13 y #14 mergeadas. Sin migracion.
@@ -151,6 +151,9 @@ Ninguna bloqueante. Defaults elegidos que el usuario puede revertir al aprobar: 
 - 2026-12-07 — Creado y planificado (3 fases: #13 → #14 → #18) sobre base 06ee239. `plan_approved: no`.
 - 2026-12-07 — Fase 1 (#13) implementada en worktree `gh-13` sobre develop 1bff8b6: migración `V7`, FKs `on delete no action` (no restrict), contexto `planning`, `ListEmployeesByIdUseCase`, 409 de borrado, spec y AGENTS.md. `./mvnw test` 284 ok, `./mvnw verify` 284 unit + 117 IT ok. Sin commit.
 - 2026-12-07 — Recibo #13: rebase (ff a develop 6e5b1e5, stash pop) con #20/#23/#12/#25; conflictos resueltos conservando ambos 409 (assignments y balance movements) en store/employee, spec regenerada desde develop + bloque Assignments (los 409 de DELETE usan `Conflict` genérico con ambos códigos en la descripción); helper `violatesConstraint` triplicado extraído a `shared/infrastructure/adapter/out/jpa/ConstraintViolations.isViolationOf` (sin cambio de comportamiento). `./mvnw clean verify`: 324 unit + 146 IT ok.
+- 2026-12-07 — Fase 2 (#14) implementada sobre develop 631b7ca: `V8__create_shifts.sql` (FK cascade a `weekly_assignments`), `Shift`, `ShiftRules` (punto de extensión #15/#16/#22 invocado en alta y edición), `GetAssignmentUseCase`, `findByAssignmentIds`, CRUD `/shifts`, spec. `./mvnw clean verify`: 355 unit + 162 IT ok. Sin commit.
+- 2026-12-07 — Corrección acotada #14 (corrections: 1): `findByAssignmentIds` ordenado (asignación, día, inicio, id) con IT de orden y colección vacía; nota en `TODO(#15)` sobre excluir el propio turno en edición; `parseDay` lanza `InvalidShiftException(dayOfWeek, Range)` en vez de `DateTimeException`.
+- 2026-12-07 — Rebase #14 sobre develop 9389dbf (#27 seguridad, #23/#24, #50): spec regenerada desde develop + bloque Shifts con `401 Unauthorized`, AGENTS.md con ambos párrafos; V8 sigue libre. Tests adaptados a auth (`ShiftApiIT` con `TestTokens` y `createdBy` = admin, caso 401; `ShiftControllerTest` con `SecurityConfig`/`TestJwts`, caso 401) y casos nuevos de PUT `{}` con un error por campo (#50). Sin cambios de producción.
 
 ## Aprobación (orquestador, 2026-12-07)
 - Plan aprobado por delegación del usuario. Defaults aceptados: PUT + If-Match en vez de PATCH; listado semanal sin paginar; empleado inexistente en el body → 404.
@@ -165,3 +168,10 @@ Ninguna bloqueante. Defaults elegidos que el usuario puede revertir al aprobar: 
 - Fallo previo detectado y separado en #50 (campo "request" en errores de PUT).
 - Tests: 284 unit + 117 IT.
 - Rebasado sobre `6e5b1e5` (con #20/#23/#12/#25): conflictos en adapters store/employee, EmployeeRepository y spec; helper `ConstraintViolations` extraído a shared (también usado por balance). Re-revisión acotada (sonnet): approved. Candidato `089f4957e7b503e3`. Tests: 324 unit + 146 IT.
+
+## Recibo de revisión — fase 2 (#14)
+- Candidato `350036130b868458` (base `631b7ca`), revisión sonnet riesgo medium: approved-with-notes, sin bloqueantes.
+- Corrección única: `findByAssignmentIds` ordenado (asignación, día, inicio, id) con IT de orden y colección vacía; TODO(#15) sobre excluir el propio turno; `parseDay` defensivo. Candidato final `45bed2b58263a958`.
+- Notas aceptadas: `assignmentId` en el body del PUT se ignora (inmutable, cubierto por IT); 400 antes que 404 en POST; fin máximo 23:45 (decisión del usuario).
+- Tests: 355 unit + 162 IT. Pendiente: rebase sobre develop con #27 (seguridad) y adaptar tests a autenticación.
+- Rebasado sobre develop `95b17ad` (incluye #27 seguridad): conflictos solo en spec y AGENTS.md; tests de turnos autenticados (TestTokens/TestJwts, casos 401 y PUT {} de #50); src/main sin cambios fuera de lo revisado; candidato `24cc02f8394f3925`; tests 401 unit + 207 IT.
