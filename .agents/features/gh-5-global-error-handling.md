@@ -1,6 +1,6 @@
 ---
 slug: gh-5-global-error-handling
-state: ready  # draft | planned | implementing | checking | ready | closed | needs-decision
+state: closed  # draft | planned | implementing | checking | ready | closed | needs-decision
 size: L                 # S | M | L
 risk: medium            # low | medium | high
 plan_approved: yes       # yes cuando el usuario aprueba el plan
