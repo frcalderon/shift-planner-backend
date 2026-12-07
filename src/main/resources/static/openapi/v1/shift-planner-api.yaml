@@ -18,6 +18,8 @@ tags:
     description: Opening hours that apply to a store in a given week
   - name: Balance
     description: Hours balance of an employee (positive means the company owes hours to the employee)
+  - name: Assignments
+    description: Employees assigned to a store for an ISO week, with their contracted hours
 paths:
   /stores:
     get:
@@ -136,7 +138,7 @@ paths:
       summary: Delete a store
       description: >-
         Requires `If-Match` with the `version` of the store the client last read; same rules as `PUT`. A store with
-        balance movements cannot be deleted: 409 with the code `STORE_HAS_BALANCE_MOVEMENTS`.
+        balance movements (`STORE_HAS_BALANCE_MOVEMENTS`) or weekly assignments (`STORE_HAS_ASSIGNMENTS`) cannot be deleted: 409.
       parameters:
         - $ref: '#/components/parameters/IfMatch'
       responses:
@@ -279,7 +281,8 @@ paths:
       summary: Delete an employee
       description: >-
         Requires `If-Match` with the `version` of the employee the client last read; same rules as `PUT`. An employee with
-        balance movements cannot be deleted: 409 with the code `EMPLOYEE_HAS_BALANCE_MOVEMENTS`.
+        balance movements (`EMPLOYEE_HAS_BALANCE_MOVEMENTS`) or weekly assignments (`EMPLOYEE_HAS_ASSIGNMENTS`) cannot be
+        deleted: 409.
       parameters:
         - $ref: '#/components/parameters/IfMatch'
       responses:
@@ -503,6 +506,132 @@ paths:
           $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/InternalServerError'
+  /stores/{storeId}/weeks/{year}/{week}/assignments:
+    parameters:
+      - $ref: '#/components/parameters/StoreIdPath'
+      - $ref: '#/components/parameters/IsoYear'
+      - $ref: '#/components/parameters/IsoWeekNumber'
+    get:
+      tags: [Assignments]
+      operationId: listWeekAssignments
+      summary: List the assignments of a store for an ISO week
+      description: >-
+        Not paginated: a week of a store is small and the weekly view needs it complete. Ordered by employee name and
+        then by `id`.
+      responses:
+        '200':
+          description: Assignments of the week (possibly empty)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssignmentList'
+              examples:
+                list:
+                  $ref: '#/components/examples/AssignmentList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    post:
+      tags: [Assignments]
+      operationId: createAssignment
+      summary: Assign an employee to a store for an ISO week
+      description: >-
+        `contractedHours` defaults to the `defaultContractedHours` of the employee. An unknown store or employee is
+        rejected with 404. An employee already assigned to the store that week is rejected with 409
+        (`EMPLOYEE_ALREADY_ASSIGNED`, member `employeeId`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssignmentRequest'
+            examples:
+              assignment:
+                $ref: '#/components/examples/AssignmentRequest'
+      responses:
+        '201':
+          description: Assignment created; its `version` starts at 0
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssignmentResponse'
+              examples:
+                created:
+                  $ref: '#/components/examples/AssignmentResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/EmployeeAlreadyAssigned'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /assignments/{id}:
+    parameters:
+      - $ref: '#/components/parameters/AssignmentId'
+    put:
+      tags: [Assignments]
+      operationId: updateAssignment
+      summary: Replace the contracted hours of an assignment
+      description: >-
+        `contractedHours` is the only editable field. Requires `If-Match` with the `version` of the assignment the
+        client last read; a stale version is rejected with 412. The response carries the new `version`.
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssignmentUpdateRequest'
+            examples:
+              hours:
+                $ref: '#/components/examples/AssignmentUpdateRequest'
+      responses:
+        '200':
+          description: Assignment updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssignmentResponse'
+              examples:
+                updated:
+                  $ref: '#/components/examples/AssignmentResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '412':
+          $ref: '#/components/responses/PreconditionFailed'
+        '428':
+          $ref: '#/components/responses/PreconditionRequired'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    delete:
+      tags: [Assignments]
+      operationId: deleteAssignment
+      summary: Delete an assignment
+      description: >-
+        Requires `If-Match` with the `version` of the assignment the client last read; same rules as `PUT`. Its shifts are
+        deleted with it.
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '204':
+          description: Assignment deleted
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '412':
+          $ref: '#/components/responses/PreconditionFailed'
+        '428':
+          $ref: '#/components/responses/PreconditionRequired'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
 components:
   parameters:
     IfMatch:
@@ -591,6 +720,15 @@ components:
         type: integer
         format: int32
         example: 43
+    AssignmentId:
+      name: id
+      in: path
+      required: true
+      description: Assignment identifier
+      schema:
+        type: string
+        format: uuid
+        example: 0198f2e1-5d3b-7a42-b6c8-2f9e0a7d1c34
   responses:
     BadRequest:
       description: >-
@@ -686,6 +824,22 @@ components:
           examples:
             emailTaken:
               $ref: '#/components/examples/EmployeeEmailTakenProblem'
+    EmployeeAlreadyAssigned:
+      description: >-
+        The employee is already assigned to the store for that ISO week; `code` is `EMPLOYEE_ALREADY_ASSIGNED` and the member `employeeId` carries the employee
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/BusinessProblemDetail'
+          examples:
+            alreadyAssigned:
+              $ref: '#/components/examples/EmployeeAlreadyAssignedProblem'
+        application/json:
+          schema:
+            $ref: '#/components/schemas/BusinessProblemDetail'
+          examples:
+            alreadyAssigned:
+              $ref: '#/components/examples/EmployeeAlreadyAssignedProblem'
     InternalServerError:
       description: Unexpected error; the body never includes internal details
       content:
@@ -1056,6 +1210,129 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/DayHours'
+    AssignmentRequest:
+      type: object
+      required: [employeeId]
+      properties:
+        employeeId:
+          type: string
+          format: uuid
+          example: 0198f2d0-3a5c-7e21-8f64-1b7c9d2e4a53
+        contractedHours:
+          type: number
+          minimum: 0
+          maximum: 168
+          description: >-
+            Contracted hours of the week; at most 2 decimals (more are rejected, not rounded). Defaults to the
+            `defaultContractedHours` of the employee
+          example: 30
+    AssignmentUpdateRequest:
+      type: object
+      required: [contractedHours]
+      properties:
+        contractedHours:
+          type: number
+          minimum: 0
+          maximum: 168
+          description: Contracted hours of the week; at most 2 decimals (more are rejected, not rounded)
+          example: 24
+    AssignmentResponse:
+      type: object
+      required: [id, storeId, employeeId, year, week, contractedHours, version, createdAt, createdBy, updatedAt, updatedBy]
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 0198f2e1-5d3b-7a42-b6c8-2f9e0a7d1c34
+        storeId:
+          type: string
+          format: uuid
+          example: 0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
+        employeeId:
+          type: string
+          format: uuid
+          example: 0198f2d0-3a5c-7e21-8f64-1b7c9d2e4a53
+        year:
+          type: integer
+          format: int32
+          description: ISO week-based year
+          example: 2026
+        week:
+          type: integer
+          format: int32
+          example: 43
+        contractedHours:
+          type: number
+          description: Always rendered with 2 decimals
+          example: 30.00
+        version:
+          type: integer
+          format: int64
+          readOnly: true
+          description: Send it in `If-Match` to update or delete the assignment
+          example: 0
+        createdAt:
+          type: string
+          format: date-time
+          readOnly: true
+          example: '2026-10-22T09:15:30.123456Z'
+        createdBy:
+          type: string
+          readOnly: true
+          example: system
+        updatedAt:
+          type: string
+          format: date-time
+          readOnly: true
+          example: '2026-10-22T09:15:30.123456Z'
+        updatedBy:
+          type: string
+          readOnly: true
+          example: system
+    AssignmentListItem:
+      type: object
+      required: [id, storeId, employeeId, employeeName, year, week, contractedHours, version]
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 0198f2e1-5d3b-7a42-b6c8-2f9e0a7d1c34
+        storeId:
+          type: string
+          format: uuid
+          example: 0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
+        employeeId:
+          type: string
+          format: uuid
+          example: 0198f2d0-3a5c-7e21-8f64-1b7c9d2e4a53
+        employeeName:
+          type: string
+          example: Ana Lopez
+        year:
+          type: integer
+          format: int32
+          example: 2026
+        week:
+          type: integer
+          format: int32
+          example: 43
+        contractedHours:
+          type: number
+          description: Always rendered with 2 decimals
+          example: 30.00
+        version:
+          type: integer
+          format: int64
+          description: Send it in `If-Match` to update or delete the assignment
+          example: 0
+    AssignmentList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AssignmentListItem'
   examples:
     StoreRequest:
       summary: Store data
@@ -1314,3 +1591,48 @@ components:
           - {dayOfWeek: 5, closed: false, opensAt: '09:00', closesAt: '21:00'}
           - {dayOfWeek: 6, closed: false, opensAt: '10:00', closesAt: '14:30'}
           - {dayOfWeek: 7, closed: true, opensAt: null, closesAt: null}
+    AssignmentRequest:
+      summary: Assign an employee with explicit contracted hours
+      value:
+        employeeId: 0198f2d0-3a5c-7e21-8f64-1b7c9d2e4a53
+        contractedHours: 30
+    AssignmentUpdateRequest:
+      summary: New contracted hours
+      value:
+        contractedHours: 24
+    AssignmentResponse:
+      summary: Assignment of week 43 of 2026
+      value:
+        id: 0198f2e1-5d3b-7a42-b6c8-2f9e0a7d1c34
+        storeId: 0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
+        employeeId: 0198f2d0-3a5c-7e21-8f64-1b7c9d2e4a53
+        year: 2026
+        week: 43
+        contractedHours: 30.00
+        version: 0
+        createdAt: '2026-10-22T09:15:30.123456Z'
+        createdBy: system
+        updatedAt: '2026-10-22T09:15:30.123456Z'
+        updatedBy: system
+    AssignmentList:
+      summary: Assignments of week 43 of 2026
+      value:
+        items:
+          - id: 0198f2e1-5d3b-7a42-b6c8-2f9e0a7d1c34
+            storeId: 0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
+            employeeId: 0198f2d0-3a5c-7e21-8f64-1b7c9d2e4a53
+            employeeName: Ana Lopez
+            year: 2026
+            week: 43
+            contractedHours: 30.00
+            version: 0
+    EmployeeAlreadyAssignedProblem:
+      summary: Employee already assigned that week
+      value:
+        type: about:blank
+        title: Conflict
+        status: 409
+        detail: The employee is already assigned to this store for that week
+        instance: /api/v1/stores/0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70/weeks/2026/43/assignments
+        code: EMPLOYEE_ALREADY_ASSIGNED
+        employeeId: 0198f2d0-3a5c-7e21-8f64-1b7c9d2e4a53

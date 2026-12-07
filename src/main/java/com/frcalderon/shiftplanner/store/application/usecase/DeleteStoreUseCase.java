@@ -23,7 +23,6 @@ public class DeleteStoreUseCase {
 	}
 
 	public void delete(UUID id, long version) {
-		// TODO(#13): 409 si la tienda tiene asignaciones
 		Store existing = stores.findById(id).orElseThrow(() -> new StoreNotFoundException(id));
 		stores.delete(storeMapper.toDeleted(existing, version));
 	}

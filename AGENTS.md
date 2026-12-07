@@ -29,7 +29,7 @@ Arquitectura hexagonal (puertos y adaptadores), paquetes por contexto de negocio
 ```
 com.frcalderon.shiftplanner
 ├── shared/{domain, infrastructure/{config, adapter/in/rest}}
-└── <context>/                           # store, employee, schedule, shift, balance, user...
+└── <context>/                           # store, employee, schedule, planning, balance, user...
     ├── domain/                          # modelo de dominio — Java puro
     │   ├── exception/                   # excepciones de dominio
     │   └── repository/                  # puertos de repositorio (interfaces)
@@ -112,6 +112,15 @@ com.frcalderon.shiftplanner
   Otros contextos que necesiten el horario de una tienda en una semana (p. ej. validar turnos) usan
   `schedule/application/service/StoreScheduleResolver` (`resolve(storeId, IsoWeek)` → override si existe, si no el
   defecto; no comprueba que la tienda exista), nunca los repositorios de `schedule`.
+- Contexto `planning` (asignaciones semanales; turnos y horas llegan en #14/#18): depende de `store` y `employee` solo a
+  través de `GetStoreUseCase`/`GetEmployeeUseCase` (y `ListEmployeesByIdUseCase` para resolver nombres en lote); ellos no
+  conocen `planning`. `weekly_assignments` referencia `stores`/`employees` con `on delete no action` (no `restrict`: con
+  RESTRICT PostgreSQL da `23001` y Hibernate no extrae el nombre de la constraint): los adaptadores JPA de store y employee
+  traducen la violación de `fk_weekly_assignments_store`/`_employee` a `StoreHasAssignmentsException` /
+  `EmployeeHasAssignmentsException` (409), así que los ITs que limpian `employees` usan `truncate ... cascade`. La
+  asignación se edita con `PUT /assignments/{id}` + `If-Match` (solo `contractedHours`), el listado semanal no se pagina y
+  una semana ISO inválida da 400 antes de consultar tienda o empleado. Los adaptadores JPA detectan violaciones de constraint
+  por nombre con `shared/infrastructure/adapter/out/jpa/ConstraintViolations.isViolationOf`.
 - Mensajes de error siempre en inglés, sin depender de `Accept-Language` ni del locale de la JVM
   (`spring.web.locale-resolver: fixed` + `spring.web.locale: en`); el frontend traduce a partir de `code`.
 - Persistencia JPA: el puerto expone un único `save`; el adapter mapea el dominio completo (auditoría con `version`)

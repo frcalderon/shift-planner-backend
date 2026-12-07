@@ -1,10 +1,11 @@
 package com.frcalderon.shiftplanner.employee.infrastructure.adapter.out.jpa;
 
 import java.math.BigDecimal;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -12,16 +13,19 @@ import org.springframework.stereotype.Component;
 
 import com.frcalderon.shiftplanner.employee.domain.Employee;
 import com.frcalderon.shiftplanner.employee.domain.exception.EmployeeEmailTakenException;
+import com.frcalderon.shiftplanner.employee.domain.exception.EmployeeHasAssignmentsException;
 import com.frcalderon.shiftplanner.employee.domain.exception.EmployeeHasBalanceMovementsException;
 import com.frcalderon.shiftplanner.employee.domain.exception.EmployeeNotFoundException;
 import com.frcalderon.shiftplanner.employee.domain.repository.EmployeeRepository;
 import com.frcalderon.shiftplanner.shared.domain.PageResult;
+import com.frcalderon.shiftplanner.shared.infrastructure.adapter.out.jpa.ConstraintViolations;
 
 @Component
 class EmployeeJpaAdapter implements EmployeeRepository {
 
 	private static final String UNIQUE_EMAIL_CONSTRAINT = "uq_employees_email_lower";
 	private static final String BALANCE_MOVEMENTS_FK = "fk_balance_movements_employee";
+	private static final String ASSIGNMENTS_FK_CONSTRAINT = "fk_weekly_assignments_employee";
 
 	private final EmployeeJpaRepository repository;
 	private final EmployeeJpaMapper mapper;
@@ -37,7 +41,7 @@ class EmployeeJpaAdapter implements EmployeeRepository {
 			return mapper.toDomain(repository.saveAndFlush(mapper.toEntity(employee)));
 		}
 		catch (DataIntegrityViolationException ex) {
-			if (violates(ex, UNIQUE_EMAIL_CONSTRAINT)) {
+			if (ConstraintViolations.isViolationOf(ex, UNIQUE_EMAIL_CONSTRAINT)) {
 				throw new EmployeeEmailTakenException(employee.email());
 			}
 			throw ex;
@@ -47,6 +51,11 @@ class EmployeeJpaAdapter implements EmployeeRepository {
 	@Override
 	public Optional<Employee> findById(UUID id) {
 		return repository.findById(id).map(mapper::toDomain);
+	}
+
+	@Override
+	public List<Employee> findAllById(Collection<UUID> ids) {
+		return repository.findAllById(ids).stream().map(mapper::toDomain).toList();
 	}
 
 	@Override
@@ -71,8 +80,11 @@ class EmployeeJpaAdapter implements EmployeeRepository {
 			repository.flush();
 		}
 		catch (DataIntegrityViolationException ex) {
-			if (violates(ex, BALANCE_MOVEMENTS_FK)) {
+			if (ConstraintViolations.isViolationOf(ex, BALANCE_MOVEMENTS_FK)) {
 				throw new EmployeeHasBalanceMovementsException(employee.id());
+			}
+			if (ConstraintViolations.isViolationOf(ex, ASSIGNMENTS_FK_CONSTRAINT)) {
+				throw new EmployeeHasAssignmentsException(employee.id());
 			}
 			throw ex;
 		}
@@ -84,16 +96,6 @@ class EmployeeJpaAdapter implements EmployeeRepository {
 			throw new EmployeeNotFoundException(id);
 		}
 		return repository.findCurrentBalanceById(id);
-	}
-
-	private static boolean violates(DataIntegrityViolationException ex, String constraint) {
-		for (Throwable cause = ex; cause != null; cause = cause.getCause()) {
-			if (cause instanceof ConstraintViolationException violation
-					&& constraint.equals(violation.getConstraintName())) {
-				return true;
-			}
-		}
-		return false;
 	}
 
 }

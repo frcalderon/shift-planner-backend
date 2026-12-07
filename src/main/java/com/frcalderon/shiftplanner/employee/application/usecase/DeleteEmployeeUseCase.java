@@ -23,7 +23,6 @@ public class DeleteEmployeeUseCase {
 	}
 
 	public void delete(UUID id, long version) {
-		// TODO(#13): 409 si el empleado tiene asignaciones
 		Employee existing = employees.findById(id).orElseThrow(() -> new EmployeeNotFoundException(id));
 		employees.delete(employeeMapper.toDeleted(existing, version));
 	}
