@@ -10,14 +10,18 @@ import org.springframework.data.auditing.DateTimeProvider;
 import org.springframework.data.domain.AuditorAware;
 import org.springframework.data.jpa.repository.config.EnableJpaAuditing;
 
+import com.frcalderon.shiftplanner.shared.domain.security.CurrentUser;
+import com.frcalderon.shiftplanner.shared.domain.security.CurrentUserProvider;
+
 @Configuration(proxyBeanMethods = false)
 @EnableJpaAuditing(auditorAwareRef = "auditorAware", dateTimeProviderRef = "auditingDateTimeProvider")
 class JpaAuditingConfig {
 
-	// Placeholder until there is authentication
+	static final String SYSTEM_AUDITOR = "system";
+
 	@Bean
-	AuditorAware<String> auditorAware() {
-		return () -> Optional.of("system");
+	AuditorAware<String> auditorAware(CurrentUserProvider currentUser) {
+		return () -> Optional.of(currentUser.current().map(CurrentUser::username).orElse(SYSTEM_AUDITOR));
 	}
 
 	// PostgreSQL stores microseconds: truncating keeps the returned value equal to the persisted one

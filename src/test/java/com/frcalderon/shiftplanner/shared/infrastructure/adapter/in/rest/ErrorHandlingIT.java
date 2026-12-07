@@ -1,5 +1,6 @@
 package com.frcalderon.shiftplanner.shared.infrastructure.adapter.in.rest;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
@@ -8,6 +9,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.client.RestTestClient;
 
 import com.frcalderon.shiftplanner.IntegrationTest;
+import com.frcalderon.shiftplanner.TestTokens;
 
 @IntegrationTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureRestTestClient
@@ -17,6 +19,14 @@ class ErrorHandlingIT {
 
 	@Autowired
 	private RestTestClient client;
+
+	@Autowired
+	private TestTokens tokens;
+
+	@BeforeEach
+	void authenticateAsAdmin() {
+		client = client.mutate().defaultHeaders(tokens.asAdmin()).build();
+	}
 
 	@Test
 	void unknownRouteReturns404Problem() {

@@ -18,14 +18,29 @@ class ApiDocumentationDisabledIT {
 	private RestTestClient client;
 
 	@Test
-	void swaggerUiIsNotReachable() {
-		client.get().uri("/swagger-ui/index.html").exchange().expectStatus().isNotFound();
-		client.get().uri("/swagger-ui.html").exchange().expectStatus().isNotFound();
+	void swaggerUiIsNotPublic() {
+		client.get().uri("/swagger-ui/index.html").exchange().expectStatus().isUnauthorized();
+		client.get().uri("/swagger-ui.html").exchange().expectStatus().isUnauthorized();
 	}
 
 	@Test
-	void specIsStillServed() {
+	void swaggerUiIsNotReachableEvenWithAToken() {
+		client.get().uri("/swagger-ui/index.html").headers(tokens.asAdmin()).exchange().expectStatus().isNotFound();
+		client.get().uri("/swagger-ui.html").headers(tokens.asAdmin()).exchange().expectStatus().isNotFound();
+	}
+
+	@Autowired
+	private TestTokens tokens;
+
+	@Test
+	void specRequiresAuthentication() {
+		client.get().uri("/openapi/v1/shift-planner-api.yaml").exchange().expectStatus().isUnauthorized();
+	}
+
+	@Test
+	void specIsServedToAuthenticatedUsers() {
 		client.get().uri("/openapi/v1/shift-planner-api.yaml")
+				.headers(tokens.asAdmin())
 				.exchange()
 				.expectStatus().isOk()
 				.expectBody(String.class)

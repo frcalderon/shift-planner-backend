@@ -1,5 +1,6 @@
 package com.frcalderon.shiftplanner.schedule.infrastructure.adapter.in.rest;
 
+import static com.frcalderon.shiftplanner.TestJwts.admin;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -24,6 +25,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
+import com.frcalderon.shiftplanner.shared.infrastructure.config.SecurityConfig;
 import com.frcalderon.shiftplanner.schedule.application.usecase.GetDefaultHoursUseCase;
 import com.frcalderon.shiftplanner.schedule.application.usecase.ReplaceDefaultHoursUseCase;
 import com.frcalderon.shiftplanner.schedule.domain.DayHours;
@@ -32,7 +34,7 @@ import com.frcalderon.shiftplanner.store.domain.exception.StoreNotFoundException
 
 @WebMvcTest(DefaultHoursController.class)
 @ActiveProfiles("test")
-@Import(ScheduleRestMapperImpl.class)
+@Import({ SecurityConfig.class, ScheduleRestMapperImpl.class })
 class DefaultHoursControllerTest {
 
 	private static final String PROBLEM_JSON = "application/problem+json";
@@ -60,7 +62,7 @@ class DefaultHoursControllerTest {
 	}
 
 	private MvcTestResult put(String body) {
-		return mvc.put().uri("/api/v1/stores/{storeId}/default-hours", storeId)
+		return mvc.put().with(admin()).uri("/api/v1/stores/{storeId}/default-hours", storeId)
 				.contentType(MediaType.APPLICATION_JSON).content(body).exchange();
 	}
 
@@ -70,7 +72,7 @@ class DefaultHoursControllerTest {
 				: DayHours.open(d, LocalTime.of(9, 0), LocalTime.of(21, 30))).toList();
 		given(getDefaultHours.get(storeId)).willReturn(new WeeklyHours(days));
 
-		var result = mvc.get().uri("/api/v1/stores/{storeId}/default-hours", storeId).exchange();
+		var result = mvc.get().with(admin()).uri("/api/v1/stores/{storeId}/default-hours", storeId).exchange();
 
 		assertThat(result).hasStatus(200).bodyJson().extractingPath("$.days.length()").isEqualTo(7);
 		assertThat(result).bodyJson().extractingPath("$.days[0].opensAt").isEqualTo("09:00");
@@ -83,13 +85,13 @@ class DefaultHoursControllerTest {
 	void getUnknownStoreReturns404() {
 		given(getDefaultHours.get(storeId)).willThrow(new StoreNotFoundException(storeId));
 
-		assertThat(mvc.get().uri("/api/v1/stores/{storeId}/default-hours", storeId).exchange())
+		assertThat(mvc.get().with(admin()).uri("/api/v1/stores/{storeId}/default-hours", storeId).exchange())
 				.hasStatus(404).hasContentType(PROBLEM_JSON);
 	}
 
 	@Test
 	void getWithInvalidStoreIdReturns400() {
-		assertThat(mvc.get().uri("/api/v1/stores/not-a-uuid/default-hours").exchange()).hasStatus(400);
+		assertThat(mvc.get().with(admin()).uri("/api/v1/stores/not-a-uuid/default-hours").exchange()).hasStatus(400);
 	}
 
 	@Test
@@ -174,6 +176,14 @@ class DefaultHoursControllerTest {
 	@Test
 	void putRejectsMalformedBody() {
 		assertThat(put("{not json")).hasStatus(400).hasContentType(PROBLEM_JSON);
+	}
+
+	@Test
+	void requestWithoutTokenReturns401Problem() {
+		var result = mvc.get().uri("/api/v1/stores/0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70/default-hours").exchange();
+
+		assertThat(result).hasStatus(401).hasContentType("application/problem+json")
+				.hasHeader("WWW-Authenticate", "Bearer");
 	}
 
 }

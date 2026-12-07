@@ -15,6 +15,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.client.RestTestClient;
 
 import com.frcalderon.shiftplanner.IntegrationTest;
+import com.frcalderon.shiftplanner.TestTokens;
 
 @IntegrationTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureRestTestClient
@@ -26,7 +27,15 @@ class BalanceApiIT {
 	private RestTestClient client;
 
 	@Autowired
+	private TestTokens tokens;
+
+	@Autowired
 	private JdbcTemplate jdbc;
+
+	@BeforeEach
+	void authenticateAsAdmin() {
+		client = client.mutate().defaultHeaders(tokens.asAdmin()).build();
+	}
 
 	@BeforeEach
 	void clean() {
@@ -57,7 +66,7 @@ class BalanceApiIT {
 				.jsonPath("$.movement.employeeId").isEqualTo(id)
 				.jsonPath("$.movement.type").isEqualTo("MANUAL_ADJUSTMENT")
 				.jsonPath("$.movement.reason").isEqualTo("Extra hours")
-				.jsonPath("$.movement.createdBy").isEqualTo("system")
+				.jsonPath("$.movement.createdBy").isEqualTo(TestTokens.ADMIN_USERNAME)
 				.jsonPath("$.currentBalance").isEqualTo(3.5)
 				.returnResult();
 		assertThat(new String(first.getResponseBodyContent()))

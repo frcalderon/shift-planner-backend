@@ -14,6 +14,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.client.RestTestClient;
 
 import com.frcalderon.shiftplanner.IntegrationTest;
+import com.frcalderon.shiftplanner.TestTokens;
 
 @IntegrationTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureRestTestClient
@@ -23,9 +24,17 @@ class EffectiveScheduleApiIT {
 	private RestTestClient client;
 
 	@Autowired
+	private TestTokens tokens;
+
+	@Autowired
 	private JdbcTemplate jdbc;
 
 	private UUID storeId;
+
+	@BeforeEach
+	void authenticateAsAdmin() {
+		client = client.mutate().defaultHeaders(tokens.asAdmin()).build();
+	}
 
 	@BeforeEach
 	void createStore() {

@@ -17,6 +17,13 @@ spring:
     hibernate:
       ddl-auto: validate
     open-in-view: false
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8180/realms/shift-planner}
+          jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:}
+          audiences: shift-planner-api
 
 app:
   timezone: ${APP_TIMEZONE:Europe/Madrid}

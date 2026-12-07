@@ -1,5 +1,6 @@
 package com.frcalderon.shiftplanner.schedule.infrastructure.adapter.in.rest;
 
+import static com.frcalderon.shiftplanner.TestJwts.admin;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -25,6 +26,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
+import com.frcalderon.shiftplanner.shared.infrastructure.config.SecurityConfig;
 import com.frcalderon.shiftplanner.schedule.application.usecase.DeleteWeekScheduleUseCase;
 import com.frcalderon.shiftplanner.schedule.application.usecase.GetWeekScheduleUseCase;
 import com.frcalderon.shiftplanner.schedule.application.usecase.ReplaceWeekScheduleUseCase;
@@ -36,7 +38,7 @@ import com.frcalderon.shiftplanner.store.domain.exception.StoreNotFoundException
 
 @WebMvcTest(WeekScheduleController.class)
 @ActiveProfiles("test")
-@Import(ScheduleRestMapperImpl.class)
+@Import({ SecurityConfig.class, ScheduleRestMapperImpl.class })
 class WeekScheduleControllerTest {
 
 	private static final String PROBLEM_JSON = "application/problem+json";
@@ -65,7 +67,7 @@ class WeekScheduleControllerTest {
 	}
 
 	private MvcTestResult put(int year, int weekNumber, String body) {
-		return mvc.put().uri(URI, storeId, year, weekNumber).contentType(MediaType.APPLICATION_JSON).content(body)
+		return mvc.put().with(admin()).uri(URI, storeId, year, weekNumber).contentType(MediaType.APPLICATION_JSON).content(body)
 				.exchange();
 	}
 
@@ -75,7 +77,7 @@ class WeekScheduleControllerTest {
 				: DayHours.open(d, LocalTime.of(10, 0), LocalTime.of(14, 0))).toList();
 		given(getWeekSchedule.get(storeId, week)).willReturn(new WeeklyHours(days));
 
-		var result = mvc.get().uri(URI, storeId, 2026, 43).exchange();
+		var result = mvc.get().with(admin()).uri(URI, storeId, 2026, 43).exchange();
 
 		assertThat(result).hasStatus(200).bodyJson().extractingPath("$.year").isEqualTo(2026);
 		assertThat(result).bodyJson().extractingPath("$.week").isEqualTo(43);
@@ -87,14 +89,14 @@ class WeekScheduleControllerTest {
 	void getWithoutOverrideReturns404() {
 		given(getWeekSchedule.get(storeId, week)).willThrow(new StoreScheduleNotFoundException(storeId, week));
 
-		assertThat(mvc.get().uri(URI, storeId, 2026, 43).exchange()).hasStatus(404).hasContentType(PROBLEM_JSON);
+		assertThat(mvc.get().with(admin()).uri(URI, storeId, 2026, 43).exchange()).hasStatus(404).hasContentType(PROBLEM_JSON);
 	}
 
 	@Test
 	void unknownStoreReturns404() {
 		given(getWeekSchedule.get(storeId, week)).willThrow(new StoreNotFoundException(storeId));
 
-		assertThat(mvc.get().uri(URI, storeId, 2026, 43).exchange()).hasStatus(404);
+		assertThat(mvc.get().with(admin()).uri(URI, storeId, 2026, 43).exchange()).hasStatus(404);
 	}
 
 	@Test
@@ -109,18 +111,18 @@ class WeekScheduleControllerTest {
 	void invalidIsoWeeksReturn400WithInvalidIsoWeekCode() {
 		int[][] invalid = { { 2025, 53 }, { 2026, 0 }, { 2026, 54 } };
 		for (int[] yw : invalid) {
-			var result = mvc.get().uri(URI, storeId, yw[0], yw[1]).exchange();
+			var result = mvc.get().with(admin()).uri(URI, storeId, yw[0], yw[1]).exchange();
 			assertThat(result).hasStatus(400).hasContentType(PROBLEM_JSON);
 			assertThat(result).bodyJson().extractingPath("$.errors[0].field").isEqualTo("week");
 			assertThat(result).bodyJson().extractingPath("$.errors[0].code").isEqualTo("InvalidIsoWeek");
 		}
-		assertThat(mvc.get().uri(URI, storeId, 0, 1).exchange()).hasStatus(400);
+		assertThat(mvc.get().with(admin()).uri(URI, storeId, 0, 1).exchange()).hasStatus(400);
 		verifyNoInteractions(getWeekSchedule);
 	}
 
 	@Test
 	void nonNumericWeekReturns400() {
-		assertThat(mvc.get().uri("/api/v1/stores/{storeId}/schedules/2026/abc", storeId).exchange()).hasStatus(400);
+		assertThat(mvc.get().with(admin()).uri("/api/v1/stores/{storeId}/schedules/2026/abc", storeId).exchange()).hasStatus(400);
 	}
 
 	@Test
@@ -169,7 +171,7 @@ class WeekScheduleControllerTest {
 
 	@Test
 	void deleteReturns204() {
-		var result = mvc.delete().uri(URI, storeId, 2026, 43).exchange();
+		var result = mvc.delete().with(admin()).uri(URI, storeId, 2026, 43).exchange();
 
 		assertThat(result).hasStatus(204);
 		verify(deleteWeekSchedule).delete(storeId, week);
@@ -179,7 +181,15 @@ class WeekScheduleControllerTest {
 	void deleteWithoutOverrideReturns404() {
 		doThrow(new StoreScheduleNotFoundException(storeId, week)).when(deleteWeekSchedule).delete(storeId, week);
 
-		assertThat(mvc.delete().uri(URI, storeId, 2026, 43).exchange()).hasStatus(404).hasContentType(PROBLEM_JSON);
+		assertThat(mvc.delete().with(admin()).uri(URI, storeId, 2026, 43).exchange()).hasStatus(404).hasContentType(PROBLEM_JSON);
+	}
+
+	@Test
+	void requestWithoutTokenReturns401Problem() {
+		var result = mvc.get().uri("/api/v1/stores/0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70/schedules/2026/43").exchange();
+
+		assertThat(result).hasStatus(401).hasContentType("application/problem+json")
+				.hasHeader("WWW-Authenticate", "Bearer");
 	}
 
 }
