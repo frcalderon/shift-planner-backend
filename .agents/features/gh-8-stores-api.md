@@ -1,6 +1,6 @@
 ---
 slug: gh-8-stores-api
-state: ready            # draft | planned | implementing | checking | ready | closed | needs-decision
+state: closed           # draft | planned | implementing | checking | ready | closed | needs-decision
 size: L                 # S | M | L
 risk: high              # low | medium | high
 plan_approved: yes      # yes cuando el usuario aprueba el plan
@@ -256,3 +256,4 @@ correcciones: 1 (ronda de fases 1–3)
 - 2026-10-22 — Usuario: sin `Audit.withVersion`; `StoreMapper` MapStruct en `store/application/mapper` (`toUpdated`/`toDeleted`/`toAudit`) construye el `Store` a guardar o borrar. Refactor sin cambio de comportamiento (riesgo low, sin reviewer); `./mvnw verify` 63 + 39 en verde. Candidato 1e85185316ab91f2.
 - 2026-10-22 — Usuario: rechazar `\u0000` en `name`/`address` (antes llegaba a PostgreSQL → 500; reproducido vía API). 400 con código `InvalidCharacter`; tests de dominio e IT. `./mvnw verify` 65 + 40 en verde. Candidato 15dab2b5badcdb67.
 - 2026-12-07 — Revisión acotada de los dos últimos cambios: approved-with-notes, sin bloqueantes. Commit y PR contra `develop`.
+- 2026-12-07 — commit 58c5c31, PR #38 contra develop: `Build and unit tests` en verde, mergeada; issue #8 cerrada (Done). Cerrado.
