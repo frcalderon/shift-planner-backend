@@ -22,6 +22,8 @@ tags:
     description: Employees assigned to a store for an ISO week, with their contracted hours
   - name: Shifts
     description: Shifts of an assignment (a day of the week with a start and end time)
+  - name: Weeks
+    description: Whole week of a store (schedule, assignments, shifts and hour totals) in one call
 security:
   - bearerAuth: []
 paths:
@@ -495,6 +497,41 @@ paths:
           $ref: '#/components/responses/NotFound'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /stores/{storeId}/weeks/{year}/{week}:
+    parameters:
+      - $ref: '#/components/parameters/StoreIdPath'
+      - $ref: '#/components/parameters/IsoYear'
+      - $ref: '#/components/parameters/IsoWeekNumber'
+    get:
+      tags: [Weeks]
+      operationId: getWeekOverview
+      summary: Get a whole week of a store
+      description: >-
+        Returns the effective opening hours (7 days and their `source`, the current ones, not a snapshot), the
+        assignments ordered by employee name and id, each with its shifts and hours, and the planned hours per day
+        (always 7 entries, Monday to Sunday) and for the week. `plannedHours` is the sum of the shift durations,
+        `difference` is `plannedHours - contractedHours` (negative while hours are missing), `daysWorked` counts the
+        days with at least one shift and `daysOff` is `7 - daysWorked`. All hour values have 2 decimals. A week
+        without assignments returns empty `assignments` and `0.00` totals. `closed` is `false` and `closedAt`/`closedBy`
+        are `null` until the week closure exists.
+      responses:
+        '200':
+          description: Week of the store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WeekOverviewResponse'
+              examples:
+                week:
+                  $ref: '#/components/examples/WeekOverviewResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/InternalServerError'
   /employees/{employeeId}/balance/adjustments:
@@ -1805,6 +1842,137 @@ components:
           type: number
           description: '`plannedHours - contractedHours` (negative when hours are missing); always rendered with 2 decimals'
           example: -4.50
+    DayTotal:
+      type: object
+      required: [dayOfWeek, plannedHours]
+      properties:
+        dayOfWeek:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 7
+          description: ISO day of the week (1 = Monday ... 7 = Sunday)
+          example: 1
+        plannedHours:
+          type: number
+          description: Sum of the durations of all the shifts of that day; always rendered with 2 decimals
+          example: 16.00
+    WeekTotals:
+      type: object
+      required: [days, plannedHours, contractedHours, difference]
+      properties:
+        days:
+          type: array
+          description: Always 7 entries, Monday to Sunday
+          items:
+            $ref: '#/components/schemas/DayTotal'
+        plannedHours:
+          type: number
+          description: Planned hours of the whole week; always rendered with 2 decimals
+          example: 41.50
+        contractedHours:
+          type: number
+          description: Sum of the contracted hours of the assignments; always rendered with 2 decimals
+          example: 50.00
+        difference:
+          type: number
+          description: '`plannedHours - contractedHours`; always rendered with 2 decimals'
+          example: -8.50
+    WeekAssignmentOverview:
+      type: object
+      required: [id, employeeId, employeeName, contractedHours, plannedHours, difference, daysWorked, daysOff, version, shifts]
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 0198f2e1-5d3b-7a42-b6c8-2f9e0a7d1c34
+        employeeId:
+          type: string
+          format: uuid
+          example: 0198f2d0-3a5c-7e21-8f64-1b7c9d2e4a53
+        employeeName:
+          type: string
+          example: Ana Lopez
+        contractedHours:
+          type: number
+          description: Always rendered with 2 decimals
+          example: 30.00
+        plannedHours:
+          type: number
+          description: Sum of the durations of the shifts; always rendered with 2 decimals
+          example: 25.50
+        difference:
+          type: number
+          description: '`plannedHours - contractedHours` (negative when hours are missing); always rendered with 2 decimals'
+          example: -4.50
+        daysWorked:
+          type: integer
+          format: int32
+          description: Number of different days with at least one shift
+          example: 3
+        daysOff:
+          type: integer
+          format: int32
+          description: '`7 - daysWorked` (days the store is closed are not discounted)'
+          example: 4
+        version:
+          type: integer
+          format: int64
+          description: Send it in `If-Match` to update or delete the assignment
+          example: 0
+        shifts:
+          type: array
+          description: Ordered by day of week and start time
+          items:
+            $ref: '#/components/schemas/ShiftResponse'
+    WeekOverviewResponse:
+      type: object
+      required: [storeId, year, week, startDate, endDate, schedule, assignments, totals, closed, closedAt, closedBy]
+      properties:
+        storeId:
+          type: string
+          format: uuid
+          example: 0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
+        year:
+          type: integer
+          format: int32
+          example: 2026
+        week:
+          type: integer
+          format: int32
+          example: 43
+        startDate:
+          type: string
+          format: date
+          description: Monday of the week
+          example: '2026-10-19'
+        endDate:
+          type: string
+          format: date
+          description: Sunday of the week
+          example: '2026-10-25'
+        schedule:
+          $ref: '#/components/schemas/EffectiveScheduleResponse'
+        assignments:
+          type: array
+          description: Ordered by employee name and id
+          items:
+            $ref: '#/components/schemas/WeekAssignmentOverview'
+        totals:
+          $ref: '#/components/schemas/WeekTotals'
+        closed:
+          type: boolean
+          description: Whether the week has been closed (always `false` until the week closure exists)
+          example: false
+        closedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: When the week was closed; `null` while it is open
+        closedBy:
+          type: string
+          nullable: true
+          description: Who closed the week; `null` while it is open
   examples:
     StoreRequest:
       summary: Store data
@@ -2197,3 +2365,69 @@ components:
         contractedHours: 30.00
         plannedHours: 25.50
         difference: -4.50
+    WeekOverviewResponse:
+      summary: Week 43 of 2026 with one assignment (split shift on Monday)
+      value:
+        storeId: 0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
+        year: 2026
+        week: 43
+        startDate: '2026-10-19'
+        endDate: '2026-10-25'
+        schedule:
+          year: 2026
+          week: 43
+          source: DEFAULT
+          days:
+            - {dayOfWeek: 1, closed: false, opensAt: '09:00', closesAt: '21:00'}
+            - {dayOfWeek: 2, closed: false, opensAt: '09:00', closesAt: '21:00'}
+            - {dayOfWeek: 3, closed: false, opensAt: '09:00', closesAt: '21:00'}
+            - {dayOfWeek: 4, closed: false, opensAt: '09:00', closesAt: '21:00'}
+            - {dayOfWeek: 5, closed: false, opensAt: '09:00', closesAt: '21:00'}
+            - {dayOfWeek: 6, closed: false, opensAt: '10:00', closesAt: '14:30'}
+            - {dayOfWeek: 7, closed: true, opensAt: null, closesAt: null}
+        assignments:
+          - id: 0198f2e1-5d3b-7a42-b6c8-2f9e0a7d1c34
+            employeeId: 0198f2d0-3a5c-7e21-8f64-1b7c9d2e4a53
+            employeeName: Ana Lopez
+            contractedHours: 10.00
+            plannedHours: 8.00
+            difference: -2.00
+            daysWorked: 1
+            daysOff: 6
+            version: 0
+            shifts:
+              - id: 0198f2f3-8e4a-7b15-a3d9-6c0b1e2f7a85
+                assignmentId: 0198f2e1-5d3b-7a42-b6c8-2f9e0a7d1c34
+                dayOfWeek: 1
+                startTime: '09:00'
+                endTime: '13:00'
+                version: 0
+                createdAt: '2026-10-22T09:15:30.123456Z'
+                createdBy: system
+                updatedAt: '2026-10-22T09:15:30.123456Z'
+                updatedBy: system
+              - id: 0198f2f3-8e4a-7b15-a3d9-6c0b1e2f7a86
+                assignmentId: 0198f2e1-5d3b-7a42-b6c8-2f9e0a7d1c34
+                dayOfWeek: 1
+                startTime: '17:00'
+                endTime: '21:00'
+                version: 0
+                createdAt: '2026-10-22T09:15:30.123456Z'
+                createdBy: system
+                updatedAt: '2026-10-22T09:15:30.123456Z'
+                updatedBy: system
+        totals:
+          days:
+            - {dayOfWeek: 1, plannedHours: 8.00}
+            - {dayOfWeek: 2, plannedHours: 0.00}
+            - {dayOfWeek: 3, plannedHours: 0.00}
+            - {dayOfWeek: 4, plannedHours: 0.00}
+            - {dayOfWeek: 5, plannedHours: 0.00}
+            - {dayOfWeek: 6, plannedHours: 0.00}
+            - {dayOfWeek: 7, plannedHours: 0.00}
+          plannedHours: 8.00
+          contractedHours: 10.00
+          difference: -2.00
+        closed: false
+        closedAt: null
+        closedBy: null

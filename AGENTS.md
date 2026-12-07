@@ -126,6 +126,13 @@ com.frcalderon.shiftplanner
   Las horas planificadas se calculan solo con `planning/domain/PlannedHours` (`of` y `byAssignment`, minutos en `long` → `BigDecimal` de 2
   decimales); las vistas por lote (#19/#21) cargan los turnos con `ShiftRepository.findByAssignmentIds` (una consulta) y agrupan con
   `PlannedHours.byAssignment`, nunca una consulta por asignación.
+  `planning/application/usecase/GetWeekPlanUseCase` (`get(storeId, IsoWeek)` → `WeekPlanEntry`: asignación, nombre, turnos y
+  `AssignmentHours`, orden nombre/id, 3 consultas fijas, sin comprobar la tienda) es la entrada de lote para vistas y cierre de semana.
+- Contexto `week` (hoja del grafo: depende de `store`, `schedule` y `planning`, nadie depende de él; vista semanal #19, cierre #21 y
+  bloqueo #22): `GET /stores/{storeId}/weeks/{year}/{week}` (`GetWeekOverviewUseCase`, `readOnly` + `REPEATABLE_READ` para una lectura
+  consistente) devuelve el horario efectivo actual (no congelado), asignaciones con turnos/horas, `daysWorked`/`daysOff` (= 7 − días
+  trabajados, sin descontar días de tienda cerrada) y totales por día (siempre 7) y de semana, calculados en el dominio puro
+  `week/domain/WeekOverview` desde minutos. `closed`/`closedAt`/`closedBy` ya están en el contrato (`false`/`null` hasta #21).
 - Seguridad (#27): resource server OAuth2 sin estado (`shared/infrastructure/config/SecurityConfig`, `@EnableMethodSecurity`).
   Todo exige `Authorization: Bearer` salvo `/actuator/health/**` y, solo con `springdoc.swagger-ui.enabled=true`,
   Swagger y `/openapi/**`; cualquier ruta nueva queda protegida por defecto. Los JWT de Keycloak se validan en local
