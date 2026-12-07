@@ -50,7 +50,6 @@ public class CloseWeekUseCase {
 		this.clock = clock;
 	}
 
-	// TODO(#28): ADMIN only
 	public WeekClosureResult close(UUID storeId, IsoWeek week) {
 		getStore.get(storeId);
 		if (!LocalDate.now(clock).isAfter(week.monday().plusDays(6))) {

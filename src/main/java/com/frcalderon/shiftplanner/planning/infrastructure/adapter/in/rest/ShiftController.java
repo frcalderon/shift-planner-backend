@@ -16,8 +16,10 @@ import com.frcalderon.shiftplanner.shared.infrastructure.adapter.in.rest.v1.mode
 import com.frcalderon.shiftplanner.shared.infrastructure.adapter.in.rest.v1.model.ShiftList;
 import com.frcalderon.shiftplanner.shared.infrastructure.adapter.in.rest.v1.model.ShiftResponse;
 import com.frcalderon.shiftplanner.shared.infrastructure.adapter.in.rest.v1.model.ShiftUpdateRequest;
+import com.frcalderon.shiftplanner.shared.infrastructure.security.AdminOrManager;
 
 @RestController
+@AdminOrManager
 class ShiftController implements ShiftsApi {
 
 	private final CreateShiftUseCase createShiftUseCase;

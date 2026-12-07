@@ -250,10 +250,10 @@ Creating, editing or deleting Keycloak users from the backend.
   `AGENTS.md` (matriz completa y cómo aplicarla en endpoints nuevos), tests.
 - Tests que la demuestran: slices con `jwt()` MANAGER → 403 en escrituras y 2xx en lecturas; `RoleAccessIT` por
   grupo de endpoints con `TestTokens.admin()`/`manager()`; token sin roles conocidos → 403 en escrituras.
-- [ ] Anotaciones en controllers existentes
-- [ ] 403 documentado en la spec
-- [ ] Matriz en AGENTS
-- [ ] Tests por rol
+- [x] Anotaciones en controllers existentes
+- [x] 403 documentado en la spec
+- [x] Matriz en AGENTS
+- [x] Tests por rol
 - Criterio de hecho: MANAGER no puede escribir stores/employees; suite verde; PR `Closes #28`.
 
 ### Fase 4 — #29 Managers limitados a sus tiendas (`feature/GH-29-manager-store-scoping`)
@@ -330,3 +330,10 @@ Ninguno. Resueltos el 2026-12-07: listado de managers vía Admin API (#29) y #26
 - Candidato `c110481b8ace6cce` (base `72e71dd`), revisión opus riesgo high: approved-with-notes, sin bloqueantes (issuer+audience+exp validados en prod, alg none/HS rechazados, sin permitAll accidental, CORS en 401).
 - Corrección única: spec `Unauthorized` solo problem+json; roles sensibles a mayúsculas y Keycloak caído (500 sin detalle) documentados; `IdentityProviderUnreachableIT`; `SecurityIT` con `nbf` futuro y HS256.
 - Rebasado sobre develop `be23e35` (#13, #23, #24, #50) con ITs/slices nuevos autenticados; candidato final `59a3dd3cb6a8fbf3`; 368 unit + 189 IT.
+- 2026-12-08 — Fase 3 (#28) implementada en `feature/GH-28-role-based-access`: `@AdminOrManager` por clase y `@AdminOnly` por método en todos los controllers, `Forbidden` 403 en la spec, regla ArchUnit, `RoleAccessIT` y casos 403 en slices; `./mvnw clean verify` verde (520 unit + 287 IT). Sin commit. Desviación: token válido sin ADMIN/MANAGER → 403 también en lecturas (el plan solo lo fijaba para escrituras).
+- 2026-12-08 — Fase 3: review #28 (opus, high) approved-with-notes; corrección acotada: regla ArchUnit exige `@AdminOrManager`/`@AdminOnly` en `@RestController`/`@Controller`, AGENTS documenta 400/428 antes de 403, imports en slices y controllers. `./mvnw clean verify` verde (520 unit + 287 IT).
+
+## Recibo de revisión — fase 3 (#28)
+- Candidato `7b8e6596710909be` (base `6a04bfd`), revisión opus riesgo high: approved-with-notes, sin bloqueantes. Matriz verificada operación a operación (30 operaciones: 8 `@AdminOnly`, 22 `@AdminOrManager` por clase; el nivel de método sustituye al de clase); `proxyTargetClass` sin efectos laterales; 403 problem+json sin fuga; token sin rol → 403 en todo (desviación del texto del plan, elegida por seguridad).
+- Corrección única: regla ArchUnit estricta (`@RestController`/`@Controller` deben llevar `@AdminOrManager` o `@AdminOnly`); documentado que `@PreAuthorize` corre tras binding/validación (400/428 antes que 403); imports en tests y orden en controllers. Candidato final `4c4cdc4fe7bdd6c0`.
+- Tests: 520 unit + 287 IT.

@@ -112,7 +112,7 @@ class WeekClosureApiIT {
 				.jsonPath("$.closedAt").isEmpty()
 				.jsonPath("$.closedBy").isEmpty();
 
-		var closer = client.mutate().defaultHeaders(TestTokens.bearer(tokens.withRoles("laura", UUID.randomUUID().toString(), "MANAGER")))
+		var closer = client.mutate().defaultHeaders(TestTokens.bearer(tokens.withRoles("laura", UUID.randomUUID().toString(), "ADMIN")))
 				.build();
 		var closedAt = closer.post().uri(CLOSE_URI, storeId, 2026, 43).exchange().expectStatus().isCreated()
 				.expectBody().jsonPath("$.closedBy").isEqualTo("laura").returnResult().getResponseBodyContent();

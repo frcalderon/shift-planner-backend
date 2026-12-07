@@ -1,8 +1,13 @@
 package com.frcalderon.shiftplanner.week.infrastructure.adapter.in.rest;
 
 import static com.frcalderon.shiftplanner.TestJwts.admin;
+import static com.frcalderon.shiftplanner.TestJwts.manager;
+import static com.frcalderon.shiftplanner.TestJwts.withoutKnownRoles;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 import java.math.BigDecimal;
@@ -200,6 +205,38 @@ class WeekControllerTest {
 
 		assertThat(result).hasStatus(401).hasContentType("application/problem+json")
 				.hasHeader("WWW-Authenticate", "Bearer");
+	}
+
+	@Test
+	void managerCannotCloseWeek() {
+		var result = mvc.post().with(manager()).uri(CLOSE_URI, storeId, 2026, 43).exchange();
+
+		assertThat(result).hasStatus(403).hasContentType("application/problem+json");
+		verifyNoInteractions(closeWeek);
+	}
+
+	@Test
+	void userWithoutKnownRolesCannotReadTheOverview() {
+		var result = mvc.get().with(withoutKnownRoles()).uri(URI, storeId, 2026, 43).exchange();
+
+		assertThat(result).hasStatus(403).hasContentType("application/problem+json");
+		verifyNoInteractions(getWeekOverview);
+	}
+
+	@Test
+	void userWithoutKnownRolesCannotCloseWeek() {
+		var result = mvc.post().with(withoutKnownRoles()).uri(CLOSE_URI, storeId, 2026, 43).exchange();
+
+		assertThat(result).hasStatus(403).hasContentType("application/problem+json");
+		verifyNoInteractions(closeWeek);
+	}
+
+	@Test
+	void managerPassesTheRoleCheckOnTheOverview() {
+		var status = mvc.get().with(manager()).uri(URI, storeId, 2026, 43).exchange().getResponse().getStatus();
+
+		assertThat(status).isNotIn(401, 403);
+		verify(getWeekOverview).get(eq(storeId), any());
 	}
 
 }

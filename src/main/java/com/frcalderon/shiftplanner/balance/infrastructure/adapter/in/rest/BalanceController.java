@@ -17,8 +17,11 @@ import com.frcalderon.shiftplanner.shared.infrastructure.adapter.in.rest.v1.api.
 import com.frcalderon.shiftplanner.shared.infrastructure.adapter.in.rest.v1.model.BalanceAdjustmentResponse;
 import com.frcalderon.shiftplanner.shared.infrastructure.adapter.in.rest.v1.model.BalanceMovementPage;
 import com.frcalderon.shiftplanner.shared.infrastructure.adapter.in.rest.v1.model.CreateBalanceAdjustmentRequest;
+import com.frcalderon.shiftplanner.shared.infrastructure.security.AdminOnly;
+import com.frcalderon.shiftplanner.shared.infrastructure.security.AdminOrManager;
 
 @RestController
+@AdminOrManager
 class BalanceController implements BalanceApi {
 
 	private final CreateBalanceAdjustmentUseCase createBalanceAdjustmentUseCase;
@@ -33,6 +36,7 @@ class BalanceController implements BalanceApi {
 	}
 
 	@Override
+	@AdminOnly
 	public ResponseEntity<BalanceAdjustmentResponse> createBalanceAdjustment(UUID employeeId,
 			CreateBalanceAdjustmentRequest request) {
 		var result = createBalanceAdjustmentUseCase.create(employeeId, request.getHours(), request.getReason());

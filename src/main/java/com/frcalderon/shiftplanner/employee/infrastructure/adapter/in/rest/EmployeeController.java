@@ -15,8 +15,11 @@ import com.frcalderon.shiftplanner.shared.infrastructure.adapter.in.rest.v1.api.
 import com.frcalderon.shiftplanner.shared.infrastructure.adapter.in.rest.v1.model.EmployeePage;
 import com.frcalderon.shiftplanner.shared.infrastructure.adapter.in.rest.v1.model.EmployeeRequest;
 import com.frcalderon.shiftplanner.shared.infrastructure.adapter.in.rest.v1.model.EmployeeResponse;
+import com.frcalderon.shiftplanner.shared.infrastructure.security.AdminOnly;
+import com.frcalderon.shiftplanner.shared.infrastructure.security.AdminOrManager;
 
 @RestController
+@AdminOrManager
 class EmployeeController implements EmployeesApi {
 
 	private final CreateEmployeeUseCase createEmployeeUseCase;
@@ -43,6 +46,7 @@ class EmployeeController implements EmployeesApi {
 	}
 
 	@Override
+	@AdminOnly
 	public ResponseEntity<EmployeeResponse> createEmployee(EmployeeRequest request) {
 		var employee = createEmployeeUseCase.create(request.getName(), request.getEmail(),
 				request.getDefaultContractedHours());
@@ -55,6 +59,7 @@ class EmployeeController implements EmployeesApi {
 	}
 
 	@Override
+	@AdminOnly
 	public ResponseEntity<EmployeeResponse> updateEmployee(UUID id, Long ifMatch, EmployeeRequest request) {
 		var employee = updateEmployeeUseCase.update(id, ifMatch, request.getName(), request.getEmail(),
 				request.getDefaultContractedHours());
@@ -62,6 +67,7 @@ class EmployeeController implements EmployeesApi {
 	}
 
 	@Override
+	@AdminOnly
 	public ResponseEntity<Void> deleteEmployee(UUID id, Long ifMatch) {
 		deleteEmployeeUseCase.delete(id, ifMatch);
 		return ResponseEntity.noContent().build();

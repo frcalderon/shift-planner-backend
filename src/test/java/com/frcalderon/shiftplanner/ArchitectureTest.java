@@ -5,10 +5,14 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
 
 import org.springframework.core.annotation.Order;
+import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.ControllerAdvice;
+import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 import com.frcalderon.shiftplanner.shared.infrastructure.adapter.in.rest.ApiExceptionHandler;
+import com.frcalderon.shiftplanner.shared.infrastructure.security.AdminOnly;
+import com.frcalderon.shiftplanner.shared.infrastructure.security.AdminOrManager;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.junit.AnalyzeClasses;
@@ -25,6 +29,12 @@ class ArchitectureTest {
 	static final ArchRule domainDoesNotDependOnOuterLayers = noClasses()
 			.that().resideInAPackage("..domain..")
 			.should().dependOnClassesThat().resideInAnyPackage("..application..", "..infrastructure..");
+
+	@ArchTest
+	static final ArchRule everyRestControllerDeclaresItsRoles = classes()
+			.that().areAnnotatedWith(RestController.class).or().areAnnotatedWith(Controller.class)
+			.should().beAnnotatedWith(AdminOrManager.class).orShould().beAnnotatedWith(AdminOnly.class)
+			.because("a new endpoint must pick @AdminOrManager or @AdminOnly, not permitAll or plain authentication");
 
 	@ArchTest
 	static final ArchRule domainIsFrameworkFree = noClasses()

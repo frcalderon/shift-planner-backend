@@ -20,7 +20,7 @@ import jakarta.servlet.DispatcherType;
 import tools.jackson.databind.json.JsonMapper;
 
 @Configuration(proxyBeanMethods = false)
-@EnableMethodSecurity
+@EnableMethodSecurity(proxyTargetClass = true)
 @Import(CorsConfig.class)
 public class SecurityConfig {
 

@@ -1,8 +1,11 @@
 package com.frcalderon.shiftplanner.employee.infrastructure.adapter.in.rest;
 
 import static com.frcalderon.shiftplanner.TestJwts.admin;
+import static com.frcalderon.shiftplanner.TestJwts.manager;
+import static com.frcalderon.shiftplanner.TestJwts.withoutKnownRoles;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.doThrow;
@@ -328,6 +331,46 @@ class EmployeeControllerTest {
 
 		assertThat(result).hasStatus(401).hasContentType("application/problem+json")
 				.hasHeader("WWW-Authenticate", "Bearer");
+	}
+
+	@Test
+	void managerCannotCreateEmployee() {
+		var result = mvc.post().with(manager()).uri("/api/v1/employees").contentType(MediaType.APPLICATION_JSON).content(VALID).exchange();
+
+		assertThat(result).hasStatus(403).hasContentType("application/problem+json");
+		verifyNoInteractions(createEmployee);
+	}
+
+	@Test
+	void managerCannotUpdateEmployee() {
+		var result = mvc.put().with(manager()).uri("/api/v1/employees/0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70").header("If-Match", "0").contentType(MediaType.APPLICATION_JSON).content(VALID).exchange();
+
+		assertThat(result).hasStatus(403).hasContentType("application/problem+json");
+		verifyNoInteractions(updateEmployee);
+	}
+
+	@Test
+	void managerCannotDeleteEmployee() {
+		var result = mvc.delete().with(manager()).uri("/api/v1/employees/0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70").header("If-Match", "0").exchange();
+
+		assertThat(result).hasStatus(403).hasContentType("application/problem+json");
+		verifyNoInteractions(deleteEmployee);
+	}
+
+	@Test
+	void userWithoutKnownRolesCannotListEmployees() {
+		var result = mvc.get().with(withoutKnownRoles()).uri("/api/v1/employees").exchange();
+
+		assertThat(result).hasStatus(403).hasContentType("application/problem+json");
+		verifyNoInteractions(listEmployees);
+	}
+
+	@Test
+	void managerCanListEmployees() {
+		given(listEmployees.list(anyInt(), anyInt()))
+				.willReturn(new PageResult<>(List.of(), 0, 20, 0));
+
+		assertThat(mvc.get().with(manager()).uri("/api/v1/employees").exchange()).hasStatusOk();
 	}
 
 }
