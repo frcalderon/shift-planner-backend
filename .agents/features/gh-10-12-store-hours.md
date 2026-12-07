@@ -8,7 +8,7 @@ base: 800ce937353a6f0724e575cac4a7c1e14a39ec01
 candidate:              # hash del candidato congelado (candidate.sh)
 tests: pass          # pending | pass | fail
 review: approved-with-notes         # pending | approved | approved-with-notes | changes-requested
-corrections: 0          # máximo 1
+corrections: 1          # máximo 1
 ---
 
 # GH-10/11/12 — Horario de apertura de la tienda (por defecto, por semana y efectivo)
@@ -117,12 +117,12 @@ Rama `feature/GH-11-store-week-schedule`. Parte de `develop` con #10 mergeada.
   - `schedule/infrastructure/adapter/in/rest/WeekScheduleController.java` (`implements WeekSchedulesApi`); spec: paths con `year`/`week`, respuesta `WeekSchedule { year, week, days }` o reutilizando `WeeklyHours` (preferible: `WeekScheduleResponse` con `year`, `week` y `days`)
   - Tests: `IsoWeekTest`, casos de uso, `WeekScheduleControllerTest`, `StoreScheduleJpaAdapterIT`, `WeekScheduleApiIT`
 - Tests que la demuestran: `IsoWeekTest` (2020 y 2026 tienen 53 semanas; 2021–2025 y 2027 tienen 52 → `53` inválido; week 0/54; frontera de año: 2024-12-30 es 2025-W01, 2021-01-03 es 2020-W53; `monday()`/`days()`); dominio compartido reutilizado (las mismas reglas de #10); casos de uso (404 tienda, 404 override inexistente en GET y DELETE, PUT crea y reemplaza); `@WebMvcTest` (200/204/400 semana inválida con `field: week`, `code: InvalidIsoWeek`, 404); IT: PUT → GET → PUT otro → DELETE → GET 404, semana 53 válida en año largo e inválida en año corto (400), overrides independientes por tienda/semana/año, PUT concurrentes, cascada al borrar tienda, un override no altera `default-hours`
-- [ ] `IsoWeek` en `shared/domain` (Java puro, sin dependencia de contextos)
-- [ ] Migración `store_schedules` (FK cascade, PK `(store_id, year, week_number, day_of_week)`, mismos checks)
-- [ ] Persistencia y casos de uso; reutilizar `WeeklyHours` y el mapper de horas de la fase 1
-- [ ] Controller + spec (3 operaciones, ejemplos, respuestas `BadRequest`/`NotFound` comunes)
-- [ ] `TODO(#17)`/`TODO(#22)` en `ReplaceWeekScheduleUseCase` y `DeleteWeekScheduleUseCase`
-- [ ] `./mvnw verify` en verde. Hecho cuando: criterios #11 verificados en IT
+- [x] `IsoWeek` en `shared/domain` (Java puro, sin dependencia de contextos)
+- [x] Migración `store_schedules` (FK cascade, PK `(store_id, year, week_number, day_of_week)`, mismos checks)
+- [x] Persistencia y casos de uso; reutilizar `WeeklyHours` y el mapper de horas de la fase 1
+- [x] Controller + spec (3 operaciones, ejemplos, respuestas `BadRequest`/`NotFound` comunes)
+- [x] `TODO(#17)`/`TODO(#22)` en `ReplaceWeekScheduleUseCase` y `DeleteWeekScheduleUseCase`
+- [x] `./mvnw verify` en verde. Hecho cuando: criterios #11 verificados en IT
 
 ### Fase 3 (issue #12) — Horario efectivo de la semana y `StoreScheduleResolver`
 Rama `feature/GH-12-effective-schedule`. Parte de `develop` con #10 y #11 mergeadas. Sin migración.
@@ -166,12 +166,23 @@ Rama `feature/GH-12-effective-schedule`. Parte de `develop` con #10 y #11 mergea
   de cada bloque (`Default hours`, `StoreIdPath`, `DayHours`, `WeeklyHours`) para facilitar el rebase con #9.
 - `AGENTS.md` actualizado (convención del contexto `schedule`); no hay `README` con endpoints que tocar.
 
+## Desviaciones fase 2 (#11)
+- Spec sin `minimum`/`maximum` en `year`/`week` (AGENTS): `IsoWeek` valida año 1-9999 (sin límite inventado; corrección de la revisión) y semana 1-53/52 en el dominio y
+  todo error sale como `InvalidIsoWeek` (campo `week` o `year`). El controller construye `IsoWeek` antes de mapear el body,
+  así que una semana inválida da 400 antes que cualquier error del body.
+- Respuesta `WeekScheduleResponse { year, week, days }`; el PUT reutiliza `WeeklyHours`. Columna `iso_year` (en vez de `year`).
+- `IsoWeek` incluye solo `of(LocalDate)` y `monday()`; sin `days()`/`compareTo` (no hacen falta aún).
+- `WeekScheduleController` añadido a `assignableTypes` de `ScheduleExceptionHandler`.
+- `DeleteWeekScheduleUseCase` lleva también los `TODO(#17)`/`TODO(#22)`.
+
 ## Recibo de revisión
 <Lo rellena receipt-review: una por fase/PR.>
 
 ## Registro
 - 2026-12-07 — Creado y planificado (3 fases, una por issue: #10 → #11 → #12). `plan_approved: no`; pendientes dos preguntas abiertas.
 - 2026-12-07 — Fase 1 (#10) implementada sobre develop 42f0d97 (incluye #5); `./mvnw test` 130 OK y `./mvnw verify` 60 IT OK. Sin commit.
+- 2026-12-07 — Fase 2 (#11) implementada sobre develop a5aa508; `./mvnw verify` 241 tests + 97 IT OK. Sin commit.
+- 2026-12-07 — Corrección acotada fase 2: `IsoWeek` acepta años 1-9999 (antes 2000-2100); spec y tests actualizados; `monday()` de 2020-W53 ya cubierto.
 
 ## Decisiones del usuario (2026-12-07)
 - PUT de horarios por defecto y de semana **sin If-Match** (gana el último). Se podrá añadir opcional más adelante.
@@ -182,3 +193,9 @@ Rama `feature/GH-12-effective-schedule`. Parte de `develop` con #10 y #11 mergea
 - Notas aceptadas sin cambio: hueco V3 (se mergea #9 antes y se renumera si hace falta); `InvalidTimeRange` se reporta en `closesAt` (mantener en #11/#12); carrera tienda borrada → 500 improbable; el mapper depende de bean validation previa.
 - Tests: 130 unit + 60 IT en verde.
 - Rebasado sobre develop con #9 (06ee239): conflicto solo en la spec, resuelto solo con adiciones; nuevo candidato `16b047d89b11d1d2`; 204 unit + 84 IT en verde.
+
+## Recibo de revisión — fase 2 (#11)
+- Candidato `77ff1a1f9c3781cc` (base `a5aa508`), revisión sonnet riesgo medium: approved-with-notes, sin bloqueantes.
+- Corrección única: `IsoWeek` acepta años 1–9999 (se quita el límite inventado 2000–2100); verificada por el orquestador. Candidato final `3114c5b8c35a7add`.
+- Notas aceptadas: el check de BD permite semana 53 en años cortos (lo impide el dominio); PUT reemplaza vía 7 upserts (acoplado a WeeklyHours = 7 días); DELETE sin override → 404.
+- Tests: 244 unit + 97 IT.

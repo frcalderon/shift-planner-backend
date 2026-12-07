@@ -15,6 +15,7 @@ import org.mapstruct.ReportingPolicy;
 import com.frcalderon.shiftplanner.schedule.domain.DayHours;
 import com.frcalderon.shiftplanner.schedule.domain.WeeklyHours;
 import com.frcalderon.shiftplanner.schedule.domain.exception.InvalidScheduleException;
+import com.frcalderon.shiftplanner.shared.domain.IsoWeek;
 
 @Mapper(componentModel = "spring", unmappedTargetPolicy = ReportingPolicy.ERROR)
 interface ScheduleRestMapper {
@@ -26,6 +27,12 @@ interface ScheduleRestMapper {
 
 	@Mapping(target = "dayOfWeek", expression = "java(day.day().getValue())")
 	com.frcalderon.shiftplanner.shared.infrastructure.adapter.in.rest.v1.model.DayHours toResponse(DayHours day);
+
+	@Mapping(target = "year", source = "week.year")
+	@Mapping(target = "week", source = "week.week")
+	@Mapping(target = "days", source = "hours.days")
+	com.frcalderon.shiftplanner.shared.infrastructure.adapter.in.rest.v1.model.WeekScheduleResponse toResponse(
+			IsoWeek week, WeeklyHours hours);
 
 	default String format(LocalTime time) {
 		return time == null ? null : TIME.format(time);

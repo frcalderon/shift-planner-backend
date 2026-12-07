@@ -12,6 +12,8 @@ tags:
     description: Employees
   - name: Default hours
     description: Default weekly opening hours of a store
+  - name: Week schedules
+    description: Opening hours of a store for one ISO week, overriding its default hours
 paths:
   /stores:
     get:
@@ -344,6 +346,80 @@ paths:
           $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/InternalServerError'
+  /stores/{storeId}/schedules/{year}/{week}:
+    parameters:
+      - $ref: '#/components/parameters/StoreIdPath'
+      - $ref: '#/components/parameters/IsoYear'
+      - $ref: '#/components/parameters/IsoWeekNumber'
+    get:
+      tags: [Week schedules]
+      operationId: getWeekSchedule
+      summary: Get the opening hours override of a week
+      description: >-
+        Returns the override of the ISO week; 404 when the week has no override (the default hours apply then).
+      responses:
+        '200':
+          description: Week override
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WeekScheduleResponse'
+              examples:
+                schedule:
+                  $ref: '#/components/examples/WeekScheduleResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    put:
+      tags: [Week schedules]
+      operationId: replaceWeekSchedule
+      summary: Create or replace the opening hours override of a week
+      description: >-
+        Creates or replaces the 7 days of the override for the ISO week (`year` is the ISO week-based year; week 53 only exists in
+        long years). Same rules and last-write-wins semantics as the default hours. Deleting the override restores the default hours.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WeeklyHours'
+            examples:
+              hours:
+                $ref: '#/components/examples/WeeklyHours'
+      responses:
+        '200':
+          description: Week override created or replaced
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WeekScheduleResponse'
+              examples:
+                schedule:
+                  $ref: '#/components/examples/WeekScheduleResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    delete:
+      tags: [Week schedules]
+      operationId: deleteWeekSchedule
+      summary: Delete the opening hours override of a week
+      description: >-
+        404 when the week has no override.
+      responses:
+        '204':
+          description: Override deleted
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
 components:
   parameters:
     IfMatch:
@@ -405,6 +481,24 @@ components:
         type: string
         format: uuid
         example: 0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
+    IsoYear:
+      name: year
+      in: path
+      required: true
+      description: ISO week-based year (1-9999)
+      schema:
+        type: integer
+        format: int32
+        example: 2026
+    IsoWeekNumber:
+      name: week
+      in: path
+      required: true
+      description: ISO week number (1-53; 53 only exists in years with 53 weeks)
+      schema:
+        type: integer
+        format: int32
+        example: 43
   responses:
     BadRequest:
       description: >-
@@ -757,6 +851,22 @@ components:
           description: Exactly 7 different days; responses list them from Monday to Sunday
           items:
             $ref: '#/components/schemas/DayHours'
+    WeekScheduleResponse:
+      type: object
+      required: [year, week, days]
+      properties:
+        year:
+          type: integer
+          format: int32
+          example: 2026
+        week:
+          type: integer
+          format: int32
+          example: 43
+        days:
+          type: array
+          items:
+            $ref: '#/components/schemas/DayHours'
   examples:
     StoreRequest:
       summary: Store data
@@ -965,4 +1075,17 @@ components:
           - {dayOfWeek: 4, closed: false, opensAt: '09:00', closesAt: '21:00'}
           - {dayOfWeek: 5, closed: false, opensAt: '09:00', closesAt: '21:00'}
           - {dayOfWeek: 6, closed: false, opensAt: '10:00', closesAt: '14:30'}
+          - {dayOfWeek: 7, closed: true, opensAt: null, closesAt: null}
+    WeekScheduleResponse:
+      summary: Override for week 43 of 2026
+      value:
+        year: 2026
+        week: 43
+        days:
+          - {dayOfWeek: 1, closed: false, opensAt: '10:00', closesAt: '14:00'}
+          - {dayOfWeek: 2, closed: false, opensAt: '10:00', closesAt: '14:00'}
+          - {dayOfWeek: 3, closed: false, opensAt: '10:00', closesAt: '14:00'}
+          - {dayOfWeek: 4, closed: false, opensAt: '10:00', closesAt: '14:00'}
+          - {dayOfWeek: 5, closed: false, opensAt: '10:00', closesAt: '14:00'}
+          - {dayOfWeek: 6, closed: true, opensAt: null, closesAt: null}
           - {dayOfWeek: 7, closed: true, opensAt: null, closesAt: null}
