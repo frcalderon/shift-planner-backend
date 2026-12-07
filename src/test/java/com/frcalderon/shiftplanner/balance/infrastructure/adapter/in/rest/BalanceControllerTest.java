@@ -22,6 +22,10 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 import com.frcalderon.shiftplanner.balance.application.usecase.ApplyBalanceMovementUseCase.Result;
 import com.frcalderon.shiftplanner.balance.application.usecase.CreateBalanceAdjustmentUseCase;
+import com.frcalderon.shiftplanner.balance.application.usecase.ListBalanceMovementsUseCase;
+import com.frcalderon.shiftplanner.shared.domain.PageResult;
+import java.time.LocalDate;
+import java.util.List;
 import com.frcalderon.shiftplanner.balance.domain.BalanceMovement;
 import com.frcalderon.shiftplanner.balance.domain.BalanceMovementType;
 import com.frcalderon.shiftplanner.balance.domain.exception.InvalidBalanceMovementException;
@@ -39,6 +43,9 @@ class BalanceControllerTest {
 
 	@MockitoBean
 	private CreateBalanceAdjustmentUseCase createAdjustment;
+
+	@MockitoBean
+	private ListBalanceMovementsUseCase listMovements;
 
 	private final UUID employeeId = UUID.randomUUID();
 
@@ -113,6 +120,72 @@ class BalanceControllerTest {
 				.contentType(MediaType.APPLICATION_JSON).content("{\"hours\":1,\"reason\":\"r\"}").exchange();
 
 		assertThat(result).hasStatus(400);
+	}
+
+	private MvcTestResult get(String query) {
+		return mvc.get().uri("/api/v1/employees/{id}/balance/movements" + query, employeeId).exchange();
+	}
+
+	@Test
+	void listReturnsPageWithMetadata() {
+		BalanceMovement movement = new BalanceMovement(UUID.randomUUID(), employeeId, new BigDecimal("4"),
+				BalanceMovementType.WEEK_CLOSURE, "Week 42", 2026, 42, UUID.randomUUID(),
+				Instant.parse("2026-10-22T09:15:30Z"), "system");
+		given(listMovements.list(employeeId, BalanceMovementType.WEEK_CLOSURE, LocalDate.parse("2026-10-01"),
+				LocalDate.parse("2026-10-31"), 1, 5)).willReturn(new PageResult<>(List.of(movement), 1, 5, 11));
+
+		var result = get("?type=WEEK_CLOSURE&from=2026-10-01&to=2026-10-31&page=1&size=5");
+
+		assertThat(result).hasStatus(200).bodyJson().extractingPath("$.page.totalPages").isEqualTo(3);
+		assertThat(result).bodyJson().extractingPath("$.page.totalElements").isEqualTo(11);
+		assertThat(result).bodyJson().extractingPath("$.page.number").isEqualTo(1);
+		assertThat(result).bodyJson().extractingPath("$.content[0].type").isEqualTo("WEEK_CLOSURE");
+		assertThat(result).bodyJson().extractingPath("$.content[0].weekNumber").isEqualTo(42);
+		assertThat(result).bodyText().contains("\"hours\":4.00");
+	}
+
+	@Test
+	void listUsesDefaultPagingAndNoFilters() {
+		given(listMovements.list(employeeId, null, null, null, 0, 20)).willReturn(new PageResult<>(List.of(), 0, 20, 0));
+
+		assertThat(get("")).hasStatus(200).bodyJson().extractingPath("$.page.totalPages").isEqualTo(0);
+	}
+
+	@Test
+	void invalidTypeReturns400() {
+		var result = get("?type=NOPE");
+
+		assertThat(result).hasStatus(400).hasContentType(PROBLEM_JSON);
+		assertThat(result).bodyJson().extractingPath("$.errors[0].field").isEqualTo("type");
+		verifyNoInteractions(listMovements);
+	}
+
+	@Test
+	void invalidDateAndPagingReturn400() {
+		assertThat(get("?from=2026-13-01")).hasStatus(400);
+		assertThat(get("?to=yesterday")).hasStatus(400);
+		assertThat(get("?size=101")).hasStatus(400);
+		assertThat(get("?page=-1")).hasStatus(400);
+		verifyNoInteractions(listMovements);
+	}
+
+	@Test
+	void fromAfterToReturns400() {
+		given(listMovements.list(any(), any(), any(), any(), org.mockito.ArgumentMatchers.anyInt(),
+				org.mockito.ArgumentMatchers.anyInt()))
+				.willThrow(new InvalidBalanceMovementException("from", "InvalidRange", "from must not be after to"));
+
+		var result = get("?from=2026-10-02&to=2026-10-01");
+
+		assertThat(result).hasStatus(400).bodyJson().extractingPath("$.errors[0].field").isEqualTo("from");
+	}
+
+	@Test
+	void listOfUnknownEmployeeReturns404() {
+		given(listMovements.list(any(), any(), any(), any(), org.mockito.ArgumentMatchers.anyInt(),
+				org.mockito.ArgumentMatchers.anyInt())).willThrow(new EmployeeNotFoundException(employeeId));
+
+		assertThat(get("")).hasStatus(404).hasContentType(PROBLEM_JSON);
 	}
 
 }

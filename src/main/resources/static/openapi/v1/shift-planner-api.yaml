@@ -632,6 +632,66 @@ paths:
           $ref: '#/components/responses/PreconditionRequired'
         '500':
           $ref: '#/components/responses/InternalServerError'
+  /employees/{employeeId}/balance/movements:
+    parameters:
+      - $ref: '#/components/parameters/EmployeeIdPath'
+    get:
+      tags: [Balance]
+      operationId: listBalanceMovements
+      summary: List the balance movements of an employee, newest first
+      description: >-
+        Ordered by creation instant descending (ties broken by id descending). `from` and `to` are dates
+        (`yyyy-MM-dd`), both inclusive, interpreted in the application time zone (`Europe/Madrid` by default,
+        property `app.timezone`): a movement matches when it was created at or after `from` 00:00 and before the
+        day after `to` 00:00 in that zone. `from` after `to` is rejected with 400.
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+        - name: type
+          in: query
+          description: Only movements of this type
+          schema:
+            type: string
+            enum: [MANUAL_ADJUSTMENT, WEEK_CLOSURE]
+        - name: from
+          in: query
+          description: First day to include (inclusive)
+          schema:
+            type: string
+            format: date
+            example: '2026-10-01'
+        - name: to
+          in: query
+          description: Last day to include (inclusive)
+          schema:
+            type: string
+            format: date
+            example: '2026-10-31'
+      responses:
+        '200':
+          description: Page of movements
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BalanceMovementPage'
+              examples:
+                page:
+                  $ref: '#/components/examples/BalanceMovementPage'
+        '400':
+          description: >-
+            Invalid query (page or size out of range, invalid `type` or date, `from` after `to`) or identifier;
+            `errors[].field` refers to the request fields
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ValidationProblemDetail'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationProblemDetail'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
 components:
   parameters:
     IfMatch:
@@ -997,6 +1057,16 @@ components:
           type: string
           readOnly: true
           example: system
+    BalanceMovementPage:
+      type: object
+      required: [content, page]
+      properties:
+        content:
+          type: array
+          items:
+            $ref: '#/components/schemas/BalanceMovementResponse'
+        page:
+          $ref: '#/components/schemas/PageMetadata'
     BalanceAdjustmentResponse:
       type: object
       required: [movement, currentBalance]
@@ -1402,6 +1472,32 @@ components:
       value:
         hours: -2.5
         reason: Hours worked outside the plan
+    BalanceMovementPage:
+      summary: A page of movements, newest first
+      value:
+        content:
+          - id: 0198f2e1-9a3b-7d10-8c25-3f6a7b1d9e42
+            employeeId: 0198f2d0-3a5c-7e21-8f64-1b7c9d2e4a53
+            hours: -2.50
+            type: MANUAL_ADJUSTMENT
+            reason: Hours worked outside the plan
+            createdAt: '2026-10-22T09:15:30.123456Z'
+            createdBy: system
+          - id: 0198f2d9-1c4e-7a02-9b37-5d8e2f0a6c13
+            employeeId: 0198f2d0-3a5c-7e21-8f64-1b7c9d2e4a53
+            hours: 4.00
+            type: WEEK_CLOSURE
+            reason: Week 42 closure
+            year: 2026
+            weekNumber: 42
+            storeId: 0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
+            createdAt: '2026-10-19T06:00:00.000000Z'
+            createdBy: system
+        page:
+          number: 0
+          size: 20
+          totalElements: 2
+          totalPages: 1
     BalanceAdjustmentResponse:
       summary: Adjustment applied
       value:

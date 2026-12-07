@@ -101,4 +101,56 @@ class BalanceApiIT {
 		assertThat(jdbc.queryForObject("select count(*) from balance_movements", Integer.class)).isZero();
 	}
 
+	@Test
+	void movementsAreListedNewestFirstWithPagingAndFilters() {
+		var id = createEmployee();
+		adjust(id, "{\"hours\":1,\"reason\":\"first\"}").expectStatus().isCreated();
+		adjust(id, "{\"hours\":2,\"reason\":\"second\"}").expectStatus().isCreated();
+		adjust(id, "{\"hours\":3,\"reason\":\"third\"}").expectStatus().isCreated();
+		jdbc.update("update balance_movements set created_at = '2026-03-28T23:00:00Z' where reason = 'first'");
+		jdbc.update("update balance_movements set created_at = '2026-03-29T21:59:59Z' where reason = 'second'");
+		jdbc.update("update balance_movements set created_at = '2026-03-29T22:00:00Z' where reason = 'third'");
+		var base = "/api/v1/employees/" + id + "/balance/movements";
+
+		client.get().uri(base).exchange().expectStatus().isOk()
+				.expectBody()
+				.jsonPath("$.content[0].reason").isEqualTo("third")
+				.jsonPath("$.content[1].reason").isEqualTo("second")
+				.jsonPath("$.content[2].reason").isEqualTo("first")
+				.jsonPath("$.page.totalElements").isEqualTo(3)
+				.jsonPath("$.page.size").isEqualTo(20);
+		client.get().uri(base + "?size=2&page=1").exchange().expectStatus().isOk()
+				.expectBody().jsonPath("$.content.length()").isEqualTo(1)
+				.jsonPath("$.content[0].reason").isEqualTo("first")
+				.jsonPath("$.page.totalPages").isEqualTo(2);
+		client.get().uri(base + "?from=2026-03-29&to=2026-03-29").exchange().expectStatus().isOk()
+				.expectBody().jsonPath("$.content.length()").isEqualTo(2)
+				.jsonPath("$.content[0].reason").isEqualTo("second")
+				.jsonPath("$.content[1].reason").isEqualTo("first");
+		client.get().uri(base + "?type=WEEK_CLOSURE").exchange().expectStatus().isOk()
+				.expectBody().jsonPath("$.content.length()").isEqualTo(0).jsonPath("$.page.totalElements").isEqualTo(0);
+		client.get().uri(base + "?type=MANUAL_ADJUSTMENT&from=2026-03-30").exchange().expectStatus().isOk()
+				.expectBody().jsonPath("$.content[0].reason").isEqualTo("third").jsonPath("$.content.length()").isEqualTo(1);
+	}
+
+	@Test
+	void invalidListQueriesReturn400() {
+		var id = createEmployee();
+		var base = "/api/v1/employees/" + id + "/balance/movements";
+
+		client.get().uri(base + "?type=NOPE").exchange().expectStatus().isBadRequest()
+				.expectHeader().contentTypeCompatibleWith(PROBLEM_JSON)
+				.expectBody().jsonPath("$.errors[0].field").isEqualTo("type");
+		client.get().uri(base + "?from=2026-10-02&to=2026-10-01").exchange().expectStatus().isBadRequest()
+				.expectBody().jsonPath("$.errors[0].field").isEqualTo("from");
+		client.get().uri(base + "?from=nope").exchange().expectStatus().isBadRequest();
+		client.get().uri(base + "?size=0").exchange().expectStatus().isBadRequest();
+	}
+
+	@Test
+	void listOfUnknownEmployeeReturns404() {
+		client.get().uri("/api/v1/employees/" + UUID.randomUUID() + "/balance/movements").exchange()
+				.expectStatus().isNotFound().expectHeader().contentTypeCompatibleWith(PROBLEM_JSON);
+	}
+
 }

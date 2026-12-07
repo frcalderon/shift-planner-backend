@@ -19,6 +19,7 @@ spring:
     open-in-view: false
 
 app:
+  timezone: ${APP_TIMEZONE:Europe/Madrid}
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
 
