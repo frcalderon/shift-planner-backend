@@ -4,9 +4,9 @@ state: implementing
 size: L
 risk: medium
 plan_approved: yes
-base: 1bff8b6
+base: 0d6b211
 candidate:
-tests: phase 1 green (test 227, verify 96 IT)
+tests: phase 2 green (test 275, verify 115 IT)
 review: pending
 corrections: 1
 ---
@@ -98,7 +98,7 @@ Tres PRs contra `develop`, en orden 20 -> 23 -> 24, ramas `feature/GH-<n>-<slug>
     `balance/infrastructure/adapter/in/rest/{BalanceController, BalanceRestMapper, BalanceExceptionHandler}`.
 - Tests que la demuestran: `CreateBalanceAdjustmentUseCaseTest`; `BalanceControllerTest` (`@WebMvcTest`: 201, 400 con
   `errors[{field, code, message}]`, 404); `BalanceApiIT`: ajuste positivo y negativo, saldo reflejado en `GET /employees/{id}`.
-- [ ] spec + controller + handler; [ ] tests; [ ] `./mvnw verify`
+- [x] spec + controller + handler; [x] tests; [x] `./mvnw verify`
 - Criterio de hecho: criterio 5 cumplido; PR con `Closes #23`.
 
 ### Fase 3 — GH-24: listado de movimientos
@@ -152,3 +152,11 @@ Ninguna bloqueante. Supuestos a confirmar cuando convenga: zona horaria `Europe/
 - Corrección única: IT de rollback tras el insert, adapter rechaza movimientos con id, decisiones D6/D7 actualizadas (`no action`). Verificada por el orquestador (candidato `a8597ec5fae91e4b`).
 - Rebasado sobre develop `1bff8b6` sin conflictos; migración renumerada V8 → V6.
 - Tests: 267 unit + 111 IT.
+- 2026-12-07 — fase 2 (GH-23) implementada: `POST /employees/{employeeId}/balance/adjustments` (spec, `CreateBalanceAdjustmentUseCase`, `BalanceController`/`BalanceRestMapper`/`BalanceExceptionHandler`), carrera de FK de empleado traducida a `EmployeeNotFoundException` en `BalanceMovementJpaAdapter`; `./mvnw clean verify` 275 unit + 115 IT OK.
+- 2026-12-07 — correccion de revision #23: el handler de balance traduce el campo `hoursAmount` del dominio a `hours` en `errors[].field` (dominio intacto); spec 400 aclara que `errors[].field` son campos de la peticion.
+
+## Recibo de revisión — fase 2 (#23)
+- Candidato `7e00ab27faa38880` (base `0d6b211`), revisión sonnet riesgo low: approved-with-notes, sin bloqueantes.
+- Corrección única: los errores de dominio del ajuste se reportan en el campo de la petición `hours` (no `hoursAmount`); el texto de `message` no se traduce (el frontend usa `field`/`code`). Verificada por el orquestador. Candidato final `7841f7fff3b61bc4`.
+- Tests: 275 unit + 115 IT.
+- Rebasado sobre develop `72e71dd`: conflicto solo en la spec, resuelto solo con adiciones; candidato `db284305c81bfd6e`; 284 unit + 126 IT.
