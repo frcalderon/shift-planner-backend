@@ -13,6 +13,7 @@ import org.mapstruct.Mapping;
 import org.mapstruct.ReportingPolicy;
 
 import com.frcalderon.shiftplanner.schedule.domain.DayHours;
+import com.frcalderon.shiftplanner.schedule.domain.EffectiveSchedule;
 import com.frcalderon.shiftplanner.schedule.domain.WeeklyHours;
 import com.frcalderon.shiftplanner.schedule.domain.exception.InvalidScheduleException;
 import com.frcalderon.shiftplanner.shared.domain.IsoWeek;
@@ -33,6 +34,12 @@ interface ScheduleRestMapper {
 	@Mapping(target = "days", source = "hours.days")
 	com.frcalderon.shiftplanner.shared.infrastructure.adapter.in.rest.v1.model.WeekScheduleResponse toResponse(
 			IsoWeek week, WeeklyHours hours);
+
+	@Mapping(target = "year", source = "week.year")
+	@Mapping(target = "week", source = "week.week")
+	@Mapping(target = "days", source = "hours.days")
+	com.frcalderon.shiftplanner.shared.infrastructure.adapter.in.rest.v1.model.EffectiveScheduleResponse toResponse(
+			EffectiveSchedule schedule);
 
 	default String format(LocalTime time) {
 		return time == null ? null : TIME.format(time);

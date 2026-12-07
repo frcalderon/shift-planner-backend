@@ -1,13 +1,13 @@
 ---
 slug: gh-10-12-store-hours
-state: implementing          # draft | planned | implementing | checking | ready | closed | needs-decision
+state: ready  # draft | planned | implementing | checking | ready | closed | needs-decision
 size: L                 # S | M | L
 risk: medium            # low | medium | high
 plan_approved: yes       # yes cuando el usuario aprueba el plan
-base: 800ce937353a6f0724e575cac4a7c1e14a39ec01
-candidate:              # hash del candidato congelado (candidate.sh)
+base: 0d6b21138b041a7ba75ecad7b20293a58078dcf7
+candidate: cb7c5a205adab9a9 # hash del candidato congelado (candidate.sh)
 tests: pass          # pending | pass | fail
-review: approved-with-notes         # pending | approved | approved-with-notes | changes-requested
+review: approved         # pending | approved | approved-with-notes | changes-requested
 corrections: 1          # máximo 1
 ---
 
@@ -134,9 +134,9 @@ Rama `feature/GH-12-effective-schedule`. Parte de `develop` con #10 y #11 mergea
   - `schedule/infrastructure/adapter/in/rest/EffectiveScheduleController.java` (`implements EffectiveScheduleApi`); spec: path, schema `EffectiveSchedule` con `source` enum
   - Tests: `schedule/application/service/StoreScheduleResolverTest`, `GetEffectiveScheduleUseCaseTest`, `EffectiveScheduleControllerTest`, `schedule/EffectiveScheduleApiIT`
 - Tests que la demuestran: resolver rama OVERRIDE (no consulta el defecto), rama DEFAULT con defecto configurado, rama DEFAULT sin configuración (7 cerrados); caso de uso (404 tienda; 400 semana inválida); `@WebMvcTest` (200 con `source`, 400, 404); IT: sin nada → DEFAULT/todo cerrado; con defecto → DEFAULT con sus horas; con override → OVERRIDE; borrar el override vuelve a DEFAULT; otra semana no se ve afectada; cambiar el defecto no altera una semana con override
-- [ ] Resolver + caso de uso + endpoint + spec
-- [ ] Documentar en `AGENTS.md` que otros contextos usan `StoreScheduleResolver` (no los repositorios de `schedule`)
-- [ ] `./mvnw verify` en verde. Hecho cuando: criterios #12 verificados (unit en ambas ramas + IT)
+- [x] Resolver + caso de uso + endpoint + spec
+- [x] Documentar en `AGENTS.md` que otros contextos usan `StoreScheduleResolver` (no los repositorios de `schedule`)
+- [x] `./mvnw verify` en verde. Hecho cuando: criterios #12 verificados (unit en ambas ramas + IT)
 
 ### Riesgos transversales
 - **Migraciones** (medium): dos tablas nuevas y vacías, sin expand/contract; reversión con migración compensatoria (`drop table`). Numeración V4/V5 provisional por #9 (V3); renumerar al rebasar y no editar una migración ya mergeada. Cada fase rebasa sobre `develop` antes de abrir PR.
@@ -175,6 +175,12 @@ Rama `feature/GH-12-effective-schedule`. Parte de `develop` con #10 y #11 mergea
 - `WeekScheduleController` añadido a `assignableTypes` de `ScheduleExceptionHandler`.
 - `DeleteWeekScheduleUseCase` lleva también los `TODO(#17)`/`TODO(#22)`.
 
+## Desviaciones fase 3 (#12)
+- `GetEffectiveScheduleUseCase` y el controller siguen el plan; `EffectiveScheduleController` añadido a
+  `assignableTypes` de `ScheduleExceptionHandler`. `StoreScheduleResolver` queda en `schedule/application/service`
+  (dependencia `planning → schedule` sin ciclo); sin ArchUnit adicional.
+- Respuesta `EffectiveScheduleResponse { year, week, source, days }`. `AGENTS.md` documenta el uso del resolver.
+
 ## Recibo de revisión
 <Lo rellena receipt-review: una por fase/PR.>
 
@@ -183,6 +189,7 @@ Rama `feature/GH-12-effective-schedule`. Parte de `develop` con #10 y #11 mergea
 - 2026-12-07 — Fase 1 (#10) implementada sobre develop 42f0d97 (incluye #5); `./mvnw test` 130 OK y `./mvnw verify` 60 IT OK. Sin commit.
 - 2026-12-07 — Fase 2 (#11) implementada sobre develop a5aa508; `./mvnw verify` 241 tests + 97 IT OK. Sin commit.
 - 2026-12-07 — Corrección acotada fase 2: `IsoWeek` acepta años 1-9999 (antes 2000-2100); spec y tests actualizados; `monday()` de 2020-W53 ya cubierto.
+- 2026-12-07 — Fase 3 (#12) implementada sobre develop 1bff8b6; `./mvnw verify` 253 tests + 102 IT OK. Sin commit.
 
 ## Decisiones del usuario (2026-12-07)
 - PUT de horarios por defecto y de semana **sin If-Match** (gana el último). Se podrá añadir opcional más adelante.
@@ -199,3 +206,9 @@ Rama `feature/GH-12-effective-schedule`. Parte de `develop` con #10 y #11 mergea
 - Corrección única: `IsoWeek` acepta años 1–9999 (se quita el límite inventado 2000–2100); verificada por el orquestador. Candidato final `3114c5b8c35a7add`.
 - Notas aceptadas: el check de BD permite semana 53 en años cortos (lo impide el dominio); PUT reemplaza vía 7 upserts (acoplado a WeeklyHours = 7 días); DELETE sin override → 404.
 - Tests: 244 unit + 97 IT.
+
+## Recibo de revisión — fase 3 (#12)
+- Candidato `387b80424c399e03` (base `1bff8b6`), revisión sonnet riesgo low: approved, sin bloqueantes.
+- Rebasado sobre develop `0d6b211` (#20).
+- Tests: 276 unit + 116 IT (`./mvnw clean verify` en verde).
+- Tras la revisión, rebase automático sobre `0d6b211` sin conflictos. El orquestador verificó que el cambio es equivalente al revisado (solo la spec coincide con develop y su diff es solo de adiciones; la única línea borrada es el `assignableTypes` del handler ya revisado). El hash cambia porque `git diff --binary` incluye los blobs base. Nuevo candidato `cb7c5a205adab9a9` (base `0d6b211`). Tests: 276 unit + 116 IT.

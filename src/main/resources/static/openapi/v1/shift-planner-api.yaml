@@ -14,6 +14,8 @@ tags:
     description: Default weekly opening hours of a store
   - name: Week schedules
     description: Opening hours of a store for one ISO week, overriding its default hours
+  - name: Effective schedule
+    description: Opening hours that apply to a store in a given week
 paths:
   /stores:
     get:
@@ -420,6 +422,34 @@ paths:
       responses:
         '204':
           description: Override deleted
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /stores/{storeId}/weeks/{year}/{week}/effective-schedule:
+    parameters:
+      - $ref: '#/components/parameters/StoreIdPath'
+      - $ref: '#/components/parameters/IsoYear'
+      - $ref: '#/components/parameters/IsoWeekNumber'
+    get:
+      tags: [Effective schedule]
+      operationId: getEffectiveSchedule
+      summary: Get the opening hours that apply to a store in a week
+      description: >-
+        Returns the 7 days, Monday to Sunday. `source` is `OVERRIDE` when the week has its own schedule and `DEFAULT`
+        otherwise (a store without default hours is closed all week).
+      responses:
+        '200':
+          description: Effective schedule
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EffectiveScheduleResponse'
+              examples:
+                effective:
+                  $ref: '#/components/examples/EffectiveScheduleResponse'
         '400':
           $ref: '#/components/responses/BadRequest'
         '404':
@@ -880,6 +910,27 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/DayHours'
+    EffectiveScheduleResponse:
+      type: object
+      required: [year, week, source, days]
+      properties:
+        year:
+          type: integer
+          format: int32
+          example: 2026
+        week:
+          type: integer
+          format: int32
+          example: 43
+        source:
+          type: string
+          enum: [OVERRIDE, DEFAULT]
+          description: '`OVERRIDE` when the week has its own schedule, `DEFAULT` when the default hours apply'
+          example: DEFAULT
+        days:
+          type: array
+          items:
+            $ref: '#/components/schemas/DayHours'
   examples:
     StoreRequest:
       summary: Store data
@@ -1106,4 +1157,18 @@ components:
           - {dayOfWeek: 4, closed: false, opensAt: '10:00', closesAt: '14:00'}
           - {dayOfWeek: 5, closed: false, opensAt: '10:00', closesAt: '14:00'}
           - {dayOfWeek: 6, closed: true, opensAt: null, closesAt: null}
+          - {dayOfWeek: 7, closed: true, opensAt: null, closesAt: null}
+    EffectiveScheduleResponse:
+      summary: Week 43 of 2026 using the default hours
+      value:
+        year: 2026
+        week: 43
+        source: DEFAULT
+        days:
+          - {dayOfWeek: 1, closed: false, opensAt: '09:00', closesAt: '21:00'}
+          - {dayOfWeek: 2, closed: false, opensAt: '09:00', closesAt: '21:00'}
+          - {dayOfWeek: 3, closed: false, opensAt: '09:00', closesAt: '21:00'}
+          - {dayOfWeek: 4, closed: false, opensAt: '09:00', closesAt: '21:00'}
+          - {dayOfWeek: 5, closed: false, opensAt: '09:00', closesAt: '21:00'}
+          - {dayOfWeek: 6, closed: false, opensAt: '10:00', closesAt: '14:30'}
           - {dayOfWeek: 7, closed: true, opensAt: null, closesAt: null}
