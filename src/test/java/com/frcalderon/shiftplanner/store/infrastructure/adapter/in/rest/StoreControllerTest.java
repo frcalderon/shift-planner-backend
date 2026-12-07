@@ -151,6 +151,24 @@ class StoreControllerTest {
 	}
 
 	@Test
+	void updateWithInvalidBodyReportsBodyFieldNotParameterName() {
+		var result = put("1", "{}");
+
+		assertThat(result).hasStatus(400).hasContentType(PROBLEM_JSON).bodyJson()
+				.extractingPath("$.errors[0].field").isEqualTo("name");
+		assertThat(result).bodyJson().extractingPath("$.errors[0].code").isEqualTo("NotNull");
+		verify(updateStore, never()).update(any(), anyLong(), any(), any());
+	}
+
+	@Test
+	void negativeIfMatchReportsTheHeaderNameAsField() {
+		var result = put("-1", "{\"name\":\"Nuevo\"}");
+
+		assertThat(result).hasStatus(400).hasContentType(PROBLEM_JSON).bodyJson()
+				.extractingPath("$.errors[0].field").isEqualTo("If-Match");
+	}
+
+	@Test
 	void deleteReturns204() {
 		assertThat(delete("2")).hasStatus(204);
 		verify(deleteStore).delete(id, 2);

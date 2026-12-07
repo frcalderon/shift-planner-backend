@@ -264,6 +264,24 @@ class EmployeeControllerTest {
 	}
 
 	@Test
+	void updateWithInvalidBodyReportsBodyFieldsNotParameterName() {
+		var result = put("1", "{}");
+
+		assertThat(result).hasStatus(400).hasContentType(PROBLEM_JSON);
+		assertThat(result).bodyJson().extractingPath("$.errors[*].field").asList().doesNotContain("request")
+				.contains("name");
+		verifyNoInteractions(updateEmployee);
+	}
+
+	@Test
+	void negativeIfMatchReportsTheHeaderNameAsField() {
+		var result = put("-1", VALID);
+
+		assertThat(result).hasStatus(400).hasContentType(PROBLEM_JSON).bodyJson()
+				.extractingPath("$.errors[0].field").isEqualTo("If-Match");
+	}
+
+	@Test
 	void nonNumericIfMatchReturns400WithoutCallingTheUseCase() {
 		for (String value : new String[] { "\"3\"", "*", "abc", "1.5", "-1" }) {
 			assertThat(put(value, VALID)).as(value).hasStatus(400).hasContentType(PROBLEM_JSON);

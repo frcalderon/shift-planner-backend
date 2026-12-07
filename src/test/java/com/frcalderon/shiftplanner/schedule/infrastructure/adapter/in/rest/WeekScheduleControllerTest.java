@@ -98,6 +98,14 @@ class WeekScheduleControllerTest {
 	}
 
 	@Test
+	void putWithInvalidBodyReportsBodyField() {
+		var result = put(2026, 43, "{}");
+
+		assertThat(result).hasStatus(400).hasContentType(PROBLEM_JSON).bodyJson()
+				.extractingPath("$.errors[0].field").isEqualTo("days");
+	}
+
+	@Test
 	void invalidIsoWeeksReturn400WithInvalidIsoWeekCode() {
 		int[][] invalid = { { 2025, 53 }, { 2026, 0 }, { 2026, 54 } };
 		for (int[] yw : invalid) {
