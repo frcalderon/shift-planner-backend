@@ -1,5 +1,6 @@
 package com.frcalderon.shiftplanner.employee.infrastructure.adapter.out.jpa;
 
+import java.math.BigDecimal;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -11,6 +12,8 @@ import org.springframework.stereotype.Component;
 
 import com.frcalderon.shiftplanner.employee.domain.Employee;
 import com.frcalderon.shiftplanner.employee.domain.exception.EmployeeEmailTakenException;
+import com.frcalderon.shiftplanner.employee.domain.exception.EmployeeHasBalanceMovementsException;
+import com.frcalderon.shiftplanner.employee.domain.exception.EmployeeNotFoundException;
 import com.frcalderon.shiftplanner.employee.domain.repository.EmployeeRepository;
 import com.frcalderon.shiftplanner.shared.domain.PageResult;
 
@@ -18,6 +21,7 @@ import com.frcalderon.shiftplanner.shared.domain.PageResult;
 class EmployeeJpaAdapter implements EmployeeRepository {
 
 	private static final String UNIQUE_EMAIL_CONSTRAINT = "uq_employees_email_lower";
+	private static final String BALANCE_MOVEMENTS_FK = "fk_balance_movements_employee";
 
 	private final EmployeeJpaRepository repository;
 	private final EmployeeJpaMapper mapper;
@@ -33,7 +37,7 @@ class EmployeeJpaAdapter implements EmployeeRepository {
 			return mapper.toDomain(repository.saveAndFlush(mapper.toEntity(employee)));
 		}
 		catch (DataIntegrityViolationException ex) {
-			if (violatesUniqueEmail(ex)) {
+			if (violates(ex, UNIQUE_EMAIL_CONSTRAINT)) {
 				throw new EmployeeEmailTakenException(employee.email());
 			}
 			throw ex;
@@ -62,14 +66,30 @@ class EmployeeJpaAdapter implements EmployeeRepository {
 
 	@Override
 	public void delete(Employee employee) {
-		repository.delete(mapper.toEntity(employee));
-		repository.flush();
+		try {
+			repository.delete(mapper.toEntity(employee));
+			repository.flush();
+		}
+		catch (DataIntegrityViolationException ex) {
+			if (violates(ex, BALANCE_MOVEMENTS_FK)) {
+				throw new EmployeeHasBalanceMovementsException(employee.id());
+			}
+			throw ex;
+		}
 	}
 
-	private static boolean violatesUniqueEmail(DataIntegrityViolationException ex) {
+	@Override
+	public BigDecimal addToBalance(UUID id, BigDecimal delta) {
+		if (repository.addToBalance(id, delta) == 0) {
+			throw new EmployeeNotFoundException(id);
+		}
+		return repository.findCurrentBalanceById(id);
+	}
+
+	private static boolean violates(DataIntegrityViolationException ex, String constraint) {
 		for (Throwable cause = ex; cause != null; cause = cause.getCause()) {
 			if (cause instanceof ConstraintViolationException violation
-					&& UNIQUE_EMAIL_CONSTRAINT.equals(violation.getConstraintName())) {
+					&& constraint.equals(violation.getConstraintName())) {
 				return true;
 			}
 		}

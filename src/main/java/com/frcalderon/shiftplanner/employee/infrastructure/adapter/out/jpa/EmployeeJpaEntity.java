@@ -45,6 +45,9 @@ class EmployeeJpaEntity {
 	@Column(name = "default_contracted_hours", nullable = false, precision = 5, scale = 2)
 	private BigDecimal defaultContractedHours;
 
+	@Column(name = "current_balance", nullable = false, updatable = false, precision = 9, scale = 2)
+	private BigDecimal currentBalance;
+
 	@CreatedDate
 	@Column(name = "created_at", nullable = false, updatable = false)
 	private Instant createdAt;

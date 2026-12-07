@@ -1,5 +1,6 @@
 package com.frcalderon.shiftplanner.employee.domain.repository;
 
+import java.math.BigDecimal;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -17,5 +18,7 @@ public interface EmployeeRepository {
 	boolean existsByEmail(String email, UUID excludedId);
 
 	void delete(Employee employee);
+
+	BigDecimal addToBalance(UUID id, BigDecimal delta);
 
 }

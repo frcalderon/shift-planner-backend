@@ -30,7 +30,7 @@ class EmployeeJpaAdapterIT {
 
 	@BeforeEach
 	void cleanEmployees() {
-		jdbc.execute("truncate table employees");
+		jdbc.execute("truncate table employees cascade");
 	}
 
 	@Test
@@ -57,7 +57,7 @@ class EmployeeJpaAdapterIT {
 		Employee created = adapter.save(newEmployee("Ana", "ana@example.com", "40"));
 
 		Employee updated = adapter.save(new Employee(created.id(), "Ana B", "ana@example.com",
-				new BigDecimal("20"), created.audit()));
+				new BigDecimal("20"), null, created.audit()));
 
 		assertThat(updated.audit().version()).isEqualTo(1);
 		assertThat(updated.audit().createdAt()).isEqualTo(created.audit().createdAt());
@@ -69,10 +69,10 @@ class EmployeeJpaAdapterIT {
 	void saveWithAStaleVersionIsRejected() {
 		Employee original = adapter.save(newEmployee("Ana", "ana@example.com", "40"));
 		Employee current = adapter.save(new Employee(original.id(), "Ana B", "ana@example.com",
-				BigDecimal.TEN, original.audit()));
+				BigDecimal.TEN, null, original.audit()));
 
 		assertThatThrownBy(() -> adapter.save(new Employee(original.id(), "Ana C", "ana@example.com",
-				BigDecimal.TEN, original.audit()))).isInstanceOf(OptimisticLockingFailureException.class);
+				BigDecimal.TEN, null, original.audit()))).isInstanceOf(OptimisticLockingFailureException.class);
 		assertThat(adapter.findById(original.id())).contains(current);
 	}
 
@@ -80,7 +80,7 @@ class EmployeeJpaAdapterIT {
 	void deleteRemovesTheEmployeeAndRejectsAStaleVersion() {
 		Employee original = adapter.save(newEmployee("Ana", "ana@example.com", "40"));
 		Employee current = adapter.save(new Employee(original.id(), "Ana B", "ana@example.com",
-				BigDecimal.TEN, original.audit()));
+				BigDecimal.TEN, null, original.audit()));
 
 		assertThatThrownBy(() -> adapter.delete(original)).isInstanceOf(OptimisticLockingFailureException.class);
 		adapter.delete(current);
@@ -142,7 +142,7 @@ class EmployeeJpaAdapterIT {
 		adapter.save(newEmployee("Ana", "ana@x.com", "40"));
 		Employee bea = adapter.save(newEmployee("Bea", "bea@x.com", "40"));
 
-		assertThatThrownBy(() -> adapter.save(new Employee(bea.id(), "Bea", "ANA@x.com", BigDecimal.TEN, bea.audit())))
+		assertThatThrownBy(() -> adapter.save(new Employee(bea.id(), "Bea", "ANA@x.com", BigDecimal.TEN, null, bea.audit())))
 				.isInstanceOf(EmployeeEmailTakenException.class);
 		assertThat(adapter.findById(bea.id())).contains(bea);
 	}
@@ -175,7 +175,7 @@ class EmployeeJpaAdapterIT {
 	}
 
 	private static Employee newEmployee(String name, String email, String hours) {
-		return new Employee(null, name, email, new BigDecimal(hours), null);
+		return new Employee(null, name, email, new BigDecimal(hours), null, null);
 	}
 
 }

@@ -7,7 +7,8 @@ import java.util.regex.Pattern;
 import com.frcalderon.shiftplanner.employee.domain.exception.InvalidEmployeeException;
 import com.frcalderon.shiftplanner.shared.domain.Audit;
 
-public record Employee(UUID id, String name, String email, BigDecimal defaultContractedHours, Audit audit) {
+public record Employee(UUID id, String name, String email, BigDecimal defaultContractedHours, BigDecimal currentBalance,
+		Audit audit) {
 
 	public static final BigDecimal MAX_CONTRACTED_HOURS = BigDecimal.valueOf(168);
 
@@ -53,6 +54,8 @@ public record Employee(UUID id, String name, String email, BigDecimal defaultCon
 					"defaultContractedHours must have at most 2 decimals");
 		}
 		defaultContractedHours = defaultContractedHours.setScale(2);
+		// read-only for clients: owned by the balance ledger, never validated nor written through save
+		currentBalance = currentBalance == null ? BigDecimal.ZERO.setScale(2) : currentBalance.setScale(2);
 	}
 
 }

@@ -16,6 +16,7 @@ public interface EmployeeMapper {
 	@Mapping(target = "name", source = "name")
 	@Mapping(target = "email", source = "email")
 	@Mapping(target = "defaultContractedHours", source = "defaultContractedHours")
+	@Mapping(target = "currentBalance", source = "current.currentBalance")
 	@Mapping(target = "audit", expression = "java(toAudit(current.audit(), version))")
 	Employee toUpdated(Employee current, String name, String email, BigDecimal defaultContractedHours, long version);
 

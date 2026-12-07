@@ -25,7 +25,7 @@ class GetEmployeeUseCaseTest {
 
 	@Test
 	void returnsTheEmployee() {
-		Employee employee = new Employee(UUID.randomUUID(), "Ana", "ana@example.com", BigDecimal.TEN, null);
+		Employee employee = new Employee(UUID.randomUUID(), "Ana", "ana@example.com", BigDecimal.TEN, null, null);
 		given(employees.findById(employee.id())).willReturn(Optional.of(employee));
 
 		assertThat(new GetEmployeeUseCase(employees).get(employee.id())).isEqualTo(employee);
