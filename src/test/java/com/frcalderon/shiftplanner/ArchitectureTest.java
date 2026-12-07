@@ -33,6 +33,11 @@ class ArchitectureTest {
 			.should().dependOnClassesThat().resideInAPackage("..adapter.out..");
 
 	@ArchTest
+	static final ArchRule inboundAdaptersGoThroughUseCases = noClasses()
+			.that().resideInAPackage("..adapter.in..")
+			.should().dependOnClassesThat().resideInAPackage("..domain.repository..");
+
+	@ArchTest
 	static final ArchRule contextsAreFreeOfCycles = slices()
 			.matching("com.frcalderon.shiftplanner.(*)..")
 			.should().beFreeOfCycles();

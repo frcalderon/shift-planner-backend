@@ -27,16 +27,17 @@ Arquitectura hexagonal (puertos y adaptadores), paquetes por contexto de negocio
 
 ```
 com.frcalderon.shiftplanner
-├── shared/{domain, infrastructure/{config, adapter/in/web}}
+├── shared/{domain, infrastructure/{config, adapter/in/rest}}
 └── <context>/                           # store, employee, schedule, shift, balance, user...
-    ├── domain/                          # modelo y excepciones de dominio — Java puro
+    ├── domain/                          # modelo de dominio — Java puro
+    │   ├── exception/                   # excepciones de dominio
+    │   └── repository/                  # puertos de repositorio (interfaces)
     ├── application/
-    │   ├── port/in/                     # casos de uso (interfaces) + records de comando/consulta
-    │   ├── port/out/                    # puertos de repositorio / sistemas externos
-    │   └── service/                     # implementación de casos de uso (@Transactional aquí)
+    │   ├── mapper/                      # mappers MapStruct del dominio usados por los casos de uso
+    │   └── usecase/                     # un caso de uso = una clase concreta *UseCase (@Service + @Transactional)
     └── infrastructure/
-        ├── adapter/in/web/              # controllers, records request/response, mappers
-        ├── adapter/out/persistence/     # entidades JPA, repos Spring Data, adaptadores de puertos
+        ├── adapter/in/rest/             # controllers (implementan la interfaz generada), mappers, error handler
+        ├── adapter/out/jpa/             # entidades JPA, repos Spring Data, adaptadores de repositorio
         └── config/                      # wiring de beans del contexto
 ```
 
@@ -45,11 +46,62 @@ com.frcalderon.shiftplanner
 - Estas reglas las hace cumplir `ArchitectureTest` (ArchUnit); si falla, corrige el diseño,
   no la regla.
 - `shared` contiene solo lo transversal (VOs comunes, configuración, manejo global de errores).
+  También aloja el código REST generado de la spec OpenAPI (`shared/.../adapter/in/rest/v<n>/{api,model}`).
 
 ## Convenciones propias
-- `record` para DTOs, comandos, consultas y value objects. Lombok solo en infraestructura
+- Casos de uso: clase concreta por caso (`CreateStoreUseCase`...) con un único método público de nombre semántico
+  (`create`, `get`, `list`, `update`, `delete`) y parámetros directos, sin interfaz `port/in` ni records de comando.
+  La precondición `If-Match` viaja como `long version`, que Spring convierte desde la cabecera.
+- Mappers con MapStruct (`@Mapper(componentModel = "spring", unmappedTargetPolicy = ERROR)`), interfaces en
+  `adapter/in/rest` y `adapter/out/jpa`, inyectadas como beans. Los avisos de propiedades sin mapear son error.
+- Todos los UUID generados son v7: en entidades `@GeneratedValue` + `@UuidGenerator(style = VERSION_7)`. El dominio no
+  genera ids (`id == null` hasta persistir) y usa `UUID` directamente.
+- Validaciones del dominio en el constructor compacto del record (`Store`): solo comprobaciones simples
+  (`null`/`isBlank`, y sin `\0`, que PostgreSQL rechaza con un 500), sin normalizar ni recortar; lanzan
+  `InvalidStoreException` con campo y `code` (`Blank`, `InvalidCharacter`).
+- Auditoría: `shared/domain/Audit` (createdAt/By, updatedAt/By y `version`) viaja en el modelo de dominio (null hasta
+  persistir). Las entidades usan Spring Data JPA Auditing (`@EntityListeners(AuditingEntityListener.class)`,
+  `@CreatedDate/@CreatedBy/@LastModifiedDate/@LastModifiedBy`); `shared/infrastructure/config` aporta
+  `@EnableJpaAuditing` y el `AuditorAware` (`"system"` hasta que haya auth). Columnas `created_at/by`,
+  `updated_at/by` `not null`.
+- Listados: el puerto recibe `page`/`size` y devuelve `shared/domain/PageResult`. El orden lo fija el adaptador JPA
+  con una `Specification` (`JpaSpecificationExecutor`), p. ej. tiendas: `name, id`.
+- Los adaptadores JPA solo traducen: sin reglas de negocio ni comprobaciones de existencia.
+- `record` para DTOs, consultas y value objects. Lombok solo en infraestructura
   (p. ej. entidades JPA).
-- Las entidades JPA no salen de `adapter/out/persistence`: se mapean a modelo de dominio.
+- Las entidades JPA no salen de `adapter/out/jpa`: se mapean a modelo de dominio.
+- API First: la spec OpenAPI es la fuente de verdad, una por versión en
+  `src/main/resources/static/openapi/v<n>/`. `openapi-generator-maven-plugin` genera en
+  `target/generated-sources/openapi` las interfaces `*Api` y los modelos (clases, no records) en
+  `com.frcalderon.shiftplanner.shared.infrastructure.adapter.in.rest.v<n>.{api,model}`. Los controllers
+  implementan la interfaz generada sin anotaciones de mapeo propias; nunca se edita lo generado, se
+  cambia la spec.
+- Versionado por ruta vía `servers` de la spec (`/api/v1`); un cambio incompatible requiere `v2`.
+- Errores: un `@RestControllerAdvice(assignableTypes = XController.class)` por contexto que extiende
+  `ResponseEntityExceptionHandler` y responde `application/problem+json` (errores de validación con
+  `errors: [{field, code, message}]`; `code` es estable —nombre de la constraint o del invariante de
+  dominio— y `message` es solo legible, siempre en inglés). Más adelante habrá además un handler genérico (#5) para lo transversal.
+- Las reglas de negocio de los datos (p. ej. nombre no en blanco) viven en el
+  dominio (`InvalidStoreException` con campo + `code`), no en `pattern` de la spec; la spec solo lleva
+  límites de longitud/obligatoriedad.
+- Concurrencia optimista en PUT y DELETE: columna `version bigint` + `@Version`; la versión vive en `Audit` y la
+  respuesta la expone como `version`. PUT/DELETE exigen `If-Match` con ese número (entero `int64` ≥ 0; ausente o
+  vacío → 428, no numérico o negativo → 400). No hay cabeceras `ETag` ni `Location`. El caso de uso carga la entidad (404),
+  construye el dominio con la versión del cliente mediante el mapper MapStruct de `application/mapper` (`toUpdated`/
+  `toDeleted`, conserva la auditoría cargada; aquí salen los 400 de dominio) y lo guarda o borra sin
+  comparar versiones: `@Version` lo decide (`merge` compara la versión y `UPDATE/DELETE ... where id and version`
+  cubre las carreras). Una versión obsoleta lanza `OptimisticLockingFailureException`, que el handler del contexto
+  traduce a 412. Patrón a copiar en los demás recursos editables.
+- Mensajes de error siempre en inglés, sin depender de `Accept-Language` ni del locale de la JVM
+  (`spring.web.locale-resolver: fixed` + `spring.web.locale: en`); el frontend traduce a partir de `code`.
+- Persistencia JPA: el puerto expone un único `save`; el adapter mapea el dominio completo (auditoría con `version`)
+  a la entidad y hace `saveAndFlush`; `@Version` detecta la versión obsoleta (`OptimisticLockingFailureException`, sin traducir
+  en el adapter). `@Version` es `Long`:
+  `null` = nunca persistida (Spring Data hace `persist`, INSERT sin SELECT); el mapper solo copia la versión si el
+  dominio trae auditoría. Con versión, `merge` comprueba la versión y no resucita filas borradas. El borrado
+  (`delete(Store)`) mapea el dominio a entidad y `SimpleJpaRepository.delete` hace `merge` + `DELETE ... where id and version`.
+- Swagger UI en `/swagger-ui/index.html`, sirviendo la spec propia (`/openapi/v1/shift-planner-api.yaml`);
+  `/v3/api-docs` está desactivado.
 - Código autodescriptivo: evita Javadoc y comentarios salvo para explicar un porqué no obvio.
   Sin `package-info.java`; los paquetes se crean con su primera clase.
 - Salud de la app vía Actuator (`/actuator/health`, con `liveness`/`readiness`); no crear

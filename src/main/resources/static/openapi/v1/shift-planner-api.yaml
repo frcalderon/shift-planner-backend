@@ -1,0 +1,459 @@
+openapi: 3.0.3
+info:
+  title: Shift Planner API
+  version: 1.0.0
+  description: REST API of the Shift Planner (weekly shift planning per store).
+servers:
+  - url: /api/v1
+tags:
+  - name: Stores
+    description: Stores
+paths:
+  /stores:
+    get:
+      tags: [Stores]
+      operationId: listStores
+      summary: List stores, paginated and ordered by name
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: Page of stores
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StorePage'
+              examples:
+                page:
+                  $ref: '#/components/examples/StorePage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+    post:
+      tags: [Stores]
+      operationId: createStore
+      summary: Create a store
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StoreRequest'
+            examples:
+              store:
+                $ref: '#/components/examples/StoreRequest'
+      responses:
+        '201':
+          description: Store created; its `version` starts at 0
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StoreResponse'
+              examples:
+                created:
+                  $ref: '#/components/examples/CreatedStoreResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /stores/{id}:
+    parameters:
+      - $ref: '#/components/parameters/StoreId'
+    get:
+      tags: [Stores]
+      operationId: getStore
+      summary: Get a store
+      responses:
+        '200':
+          description: Store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StoreResponse'
+              examples:
+                store:
+                  $ref: '#/components/examples/StoreResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [Stores]
+      operationId: updateStore
+      summary: Replace a store
+      description: >-
+        Replaces the name and the address of the store (an absent address clears it). Requires `If-Match` with the `version` of the store
+        the client last read (optimistic concurrency). A different current version, or a store modified in the
+        meantime, is rejected with 412. The response carries the new `version`.
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StoreRequest'
+            examples:
+              store:
+                $ref: '#/components/examples/StoreRequest'
+      responses:
+        '200':
+          description: Store updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StoreResponse'
+              examples:
+                updated:
+                  $ref: '#/components/examples/UpdatedStoreResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '412':
+          $ref: '#/components/responses/PreconditionFailed'
+        '428':
+          $ref: '#/components/responses/PreconditionRequired'
+    delete:
+      tags: [Stores]
+      operationId: deleteStore
+      summary: Delete a store
+      description: >-
+        Requires `If-Match` with the `version` of the store the client last read; same rules as `PUT`.
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '204':
+          description: Store deleted
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '412':
+          $ref: '#/components/responses/PreconditionFailed'
+        '428':
+          $ref: '#/components/responses/PreconditionRequired'
+components:
+  parameters:
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      description: >-
+        The `version` of the store the client last read (the `version` field of the response). It must be a
+        non-negative integer such as `3`; an empty value counts as missing (428) and any other value is rejected with 400.
+      schema:
+        type: integer
+        format: int64
+        minimum: 0
+        example: 3
+    StoreId:
+      name: id
+      in: path
+      required: true
+      description: Store identifier
+      schema:
+        type: string
+        format: uuid
+        example: 0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
+    Page:
+      name: page
+      in: query
+      description: Page number (0-based)
+      schema:
+        type: integer
+        format: int32
+        minimum: 0
+        maximum: 1000000
+        default: 0
+    Size:
+      name: size
+      in: query
+      description: Page size
+      schema:
+        type: integer
+        format: int32
+        minimum: 1
+        maximum: 100
+        default: 20
+  responses:
+    BadRequest:
+      description: >-
+        Invalid request; validation errors include the detail per field. Also returned for a malformed body,
+        an invalid identifier or an `If-Match` that is not a non-negative integer.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ValidationProblemDetail'
+          examples:
+            validation:
+              $ref: '#/components/examples/ValidationProblem'
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ValidationProblemDetail'
+          examples:
+            validation:
+              $ref: '#/components/examples/ValidationProblem'
+    NotFound:
+      description: Resource not found
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+          examples:
+            notFound:
+              $ref: '#/components/examples/NotFoundProblem'
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+          examples:
+            notFound:
+              $ref: '#/components/examples/NotFoundProblem'
+    PreconditionFailed:
+      description: The `If-Match` version does not match the current version of the store
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+          examples:
+            staleVersion:
+              $ref: '#/components/examples/PreconditionFailedProblem'
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+          examples:
+            staleVersion:
+              $ref: '#/components/examples/PreconditionFailedProblem'
+    PreconditionRequired:
+      description: The `If-Match` header is missing or empty
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+          examples:
+            missingIfMatch:
+              $ref: '#/components/examples/PreconditionRequiredProblem'
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+          examples:
+            missingIfMatch:
+              $ref: '#/components/examples/PreconditionRequiredProblem'
+  schemas:
+    StoreRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Must not be blank
+          example: Downtown Store
+        address:
+          type: string
+          minLength: 1
+          maxLength: 255
+          nullable: true
+          description: Optional; when present it must not be blank
+          example: 12 Main Street, Springfield
+    StoreResponse:
+      type: object
+      required: [id, name, version, createdAt, createdBy, updatedAt, updatedBy]
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
+        name:
+          type: string
+          example: Downtown Store
+        address:
+          type: string
+          nullable: true
+          example: 12 Main Street, Springfield
+        version:
+          type: integer
+          format: int64
+          readOnly: true
+          description: Send it in `If-Match` to update or delete the store
+          example: 0
+        createdAt:
+          type: string
+          format: date-time
+          readOnly: true
+          example: '2026-10-22T09:15:30.123456Z'
+        createdBy:
+          type: string
+          readOnly: true
+          example: system
+        updatedAt:
+          type: string
+          format: date-time
+          readOnly: true
+          example: '2026-10-22T09:15:30.123456Z'
+        updatedBy:
+          type: string
+          readOnly: true
+          example: system
+    PageMetadata:
+      type: object
+      required: [number, size, totalElements, totalPages]
+      properties:
+        number:
+          type: integer
+          format: int32
+        size:
+          type: integer
+          format: int32
+        totalElements:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+          format: int32
+    StorePage:
+      type: object
+      required: [content, page]
+      properties:
+        content:
+          type: array
+          items:
+            $ref: '#/components/schemas/StoreResponse'
+        page:
+          $ref: '#/components/schemas/PageMetadata'
+    ProblemDetail:
+      type: object
+      properties:
+        type:
+          type: string
+          format: uri
+        title:
+          type: string
+        status:
+          type: integer
+          format: int32
+        detail:
+          type: string
+        instance:
+          type: string
+          format: uri-reference
+    ValidationProblemDetail:
+      allOf:
+        - $ref: '#/components/schemas/ProblemDetail'
+        - type: object
+          properties:
+            errors:
+              type: array
+              items:
+                $ref: '#/components/schemas/FieldError'
+    FieldError:
+      type: object
+      required: [field, code, message]
+      properties:
+        field:
+          type: string
+        code:
+          type: string
+          description: Stable code of the violated rule (`NotNull`, `Size`, `Min`, `Max`, `Blank`, `InvalidCharacter`...)
+        message:
+          type: string
+          description: Human-readable English text; do not use it for logic (use `code`)
+  examples:
+    StoreRequest:
+      summary: Store data
+      value:
+        name: Downtown Store
+        address: 12 Main Street, Springfield
+    StoreResponse:
+      summary: A store
+      value:
+        id: 0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
+        name: Downtown Store
+        address: 12 Main Street, Springfield
+        version: 2
+        createdAt: '2026-10-22T09:15:30.123456Z'
+        createdBy: system
+        updatedAt: '2026-10-22T11:42:08.654321Z'
+        updatedBy: system
+    CreatedStoreResponse:
+      summary: A newly created store
+      value:
+        id: 0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
+        name: Downtown Store
+        address: 12 Main Street, Springfield
+        version: 0
+        createdAt: '2026-10-22T09:15:30.123456Z'
+        createdBy: system
+        updatedAt: '2026-10-22T09:15:30.123456Z'
+        updatedBy: system
+    UpdatedStoreResponse:
+      summary: A store after an update
+      value:
+        id: 0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
+        name: Downtown Store
+        address: 12 Main Street, Springfield
+        version: 1
+        createdAt: '2026-10-22T09:15:30.123456Z'
+        createdBy: system
+        updatedAt: '2026-10-22T11:42:08.654321Z'
+        updatedBy: system
+    StorePage:
+      summary: A page of stores
+      value:
+        content:
+          - id: 0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
+            name: Downtown Store
+            address: 12 Main Street, Springfield
+            version: 2
+            createdAt: '2026-10-22T09:15:30.123456Z'
+            createdBy: system
+            updatedAt: '2026-10-22T11:42:08.654321Z'
+            updatedBy: system
+          - id: 0198f2c5-01a4-7f10-8b3e-2c9d4a7e5f61
+            name: Riverside Store
+            address: 3 River Road, Springfield
+            version: 0
+            createdAt: '2026-10-22T09:20:11.000000Z'
+            createdBy: system
+            updatedAt: '2026-10-22T09:20:11.000000Z'
+            updatedBy: system
+        page:
+          number: 0
+          size: 20
+          totalElements: 2
+          totalPages: 1
+    ValidationProblem:
+      summary: Validation errors per field
+      value:
+        type: about:blank
+        title: Bad Request
+        status: 400
+        detail: Invalid request content.
+        instance: /api/v1/stores
+        errors:
+          - field: name
+            code: Blank
+            message: name must not be blank
+    NotFoundProblem:
+      summary: Store not found
+      value:
+        type: about:blank
+        title: Not Found
+        status: 404
+        detail: 'Store not found: 0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70'
+        instance: /api/v1/stores/0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
+    PreconditionFailedProblem:
+      summary: Stale version
+      value:
+        type: about:blank
+        title: Precondition Failed
+        status: 412
+        detail: The supplied version does not match the current version of the store
+        instance: /api/v1/stores/0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
+    PreconditionRequiredProblem:
+      summary: Missing If-Match
+      value:
+        type: about:blank
+        title: Precondition Required
+        status: 428
+        detail: The If-Match header is required; send the version of the store you last read.
+        instance: /api/v1/stores/0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70

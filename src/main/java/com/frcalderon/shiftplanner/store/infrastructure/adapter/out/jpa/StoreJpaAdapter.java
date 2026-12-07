@@ -1,0 +1,49 @@
+package com.frcalderon.shiftplanner.store.infrastructure.adapter.out.jpa;
+
+import java.util.Optional;
+import java.util.UUID;
+
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.stereotype.Component;
+
+import com.frcalderon.shiftplanner.shared.domain.PageResult;
+import com.frcalderon.shiftplanner.store.domain.Store;
+import com.frcalderon.shiftplanner.store.domain.repository.StoreRepository;
+
+@Component
+class StoreJpaAdapter implements StoreRepository {
+
+	private final StoreJpaRepository repository;
+	private final StoreJpaMapper mapper;
+
+	StoreJpaAdapter(StoreJpaRepository repository, StoreJpaMapper mapper) {
+		this.repository = repository;
+		this.mapper = mapper;
+	}
+
+	@Override
+	public Store save(Store store) {
+		return mapper.toDomain(repository.saveAndFlush(mapper.toEntity(store)));
+	}
+
+	@Override
+	public Optional<Store> findById(UUID id) {
+		return repository.findById(id).map(mapper::toDomain);
+	}
+
+	@Override
+	public PageResult<Store> findAll(int page, int size) {
+		Page<StoreJpaEntity> result = repository.findAll(StoreSpecifications.orderedByNameAndId(),
+				PageRequest.of(page, size));
+		return new PageResult<>(result.map(mapper::toDomain).getContent(), result.getNumber(),
+				result.getSize(), result.getTotalElements());
+	}
+
+	@Override
+	public void delete(Store store) {
+		repository.delete(mapper.toEntity(store));
+		repository.flush();
+	}
+
+}
