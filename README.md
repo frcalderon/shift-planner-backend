@@ -51,7 +51,21 @@ Schema changes are Flyway migrations in `src/main/resources/db/migration` (`V<n>
 automatically at startup. Hibernate runs with `ddl-auto=validate`: it never changes the schema, it only checks
 that the entities match it.
 
-The `test` profile excludes the database auto-configuration for now; Testcontainers will replace this.
+## API
+
+API First: the OpenAPI spec (`src/main/resources/static/openapi/v1/shift-planner-api.yaml`) is the source of
+truth. The build generates the controller interfaces and models from it into `target/generated-sources/openapi`.
+The API is versioned by path (`/api/v1`).
+
+- Swagger UI: http://localhost:8080/swagger-ui/index.html (serves the spec above; `/v3/api-docs` is disabled).
+- Stores: `GET/POST /api/v1/stores` (paginated list with `page` and `size`), `GET/PUT/DELETE /api/v1/stores/{id}`.
+- Errors are `application/problem+json`; validation errors include `errors: [{field, code, message}]`
+  (`code` is stable, `message` is human-readable).
+- Updates and deletes use optimistic concurrency: every store response carries its `version`, and
+  `PUT`/`DELETE` require `If-Match` with that number (`428` if missing, `400` if it is not a non-negative integer,
+  `412` if it does not match the current version). There are no `ETag` or `Location` headers.
+- Store ids are UUID v7, assigned by Hibernate when the store is persisted.
+- Error messages are always in English, regardless of `Accept-Language`; use `code` for client logic.
 
 ## Architecture
 
@@ -65,16 +79,16 @@ com.frcalderon.shiftplanner
 │   ├── domain/
 │   └── infrastructure/
 │       ├── config/
-│       └── adapter/in/web/
+│       └── adapter/in/rest/
 └── <context>/                           # store, employee, schedule, shift, balance, user...
-    ├── domain/                          # model, domain exceptions — plain Java
+    ├── domain/                          # model, domain exceptions, repository ports — plain Java
+    │   └── repository/
     ├── application/
-    │   ├── port/in/                     # use case interfaces + command/query records
-    │   ├── port/out/                    # repository / external ports
-    │   └── service/                     # use case implementations
+    │   ├── mapper/                      # MapStruct mappers that build domain objects for the use cases
+    │   └── usecase/                     # use cases: one concrete *UseCase class each
     └── infrastructure/
-        ├── adapter/in/web/              # controllers, request/response records, mappers
-        ├── adapter/out/persistence/     # JPA entities, Spring Data repos, port adapters
+        ├── adapter/in/rest/             # controllers, mappers, error handler
+        ├── adapter/out/jpa/             # JPA entities, Spring Data repos, repository adapters
         └── config/                      # bean wiring
 ```
 
@@ -83,10 +97,12 @@ com.frcalderon.shiftplanner
 Dependencies point inwards: `infrastructure → application → domain`.
 
 - `domain` is plain Java: no Spring, JPA or Lombok.
-- `application` depends only on `domain` and defines the ports (`port/in`, `port/out`).
-  `@Transactional` lives in the application services.
-- `infrastructure` implements the ports and wires everything with Spring.
+- `domain` defines the repository ports (`domain/repository`); `application` depends only on `domain` and holds the
+  use cases (`usecase/`, concrete classes with direct parameters). `@Transactional` lives in the use cases.
+- `infrastructure` implements the repository ports and wires everything with Spring.
 - Lombok is used only in `infrastructure`.
-- Use records for DTOs, commands/queries and value objects.
+- Use records for DTOs, queries and value objects. Web and JPA mappers are generated with MapStruct.
+- Entities are audited (`created_at/by`, `updated_at/by`) with Spring Data JPA Auditing; listings are
+  ordered by the JPA adapter with a `Specification` (stores: `name, id`).
 
 These rules are enforced by `ArchitectureTest` (ArchUnit), which runs with the regular tests.

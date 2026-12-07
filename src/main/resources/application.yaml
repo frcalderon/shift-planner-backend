@@ -6,6 +6,9 @@ spring:
   threads:
     virtual:
       enabled: true
+  web:
+    locale: en
+    locale-resolver: fixed
   datasource:
     url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:shiftplanner}
     username: ${DB_USERNAME:shiftplanner}
@@ -14,6 +17,11 @@ spring:
     hibernate:
       ddl-auto: validate
     open-in-view: false
+
+springdoc:
+  enable-default-api-docs: false
+  swagger-ui:
+    url: /openapi/v1/shift-planner-api.yaml
 
 management:
   endpoints:
