@@ -32,6 +32,14 @@ class ApiDocumentationIT {
 	}
 
 	@Test
+	void swaggerUiHtmlRedirectsToUi() {
+		client.get().uri("/swagger-ui.html")
+				.exchange()
+				.expectStatus().is3xxRedirection()
+				.expectHeader().value("Location", l -> assertThat(l).contains("/swagger-ui/index.html"));
+	}
+
+	@Test
 	void swaggerUiPointsToOwnSpec() {
 		client.get().uri("/v3/api-docs/swagger-config")
 				.exchange()

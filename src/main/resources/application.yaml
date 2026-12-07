@@ -25,6 +25,7 @@ app:
 springdoc:
   enable-default-api-docs: false
   swagger-ui:
+    enabled: false
     url: /openapi/v1/shift-planner-api.yaml
 
 management:
@@ -47,6 +48,10 @@ spring:
     compose:
       lifecycle-management: start-only
 
+springdoc:
+  swagger-ui:
+    enabled: true
+
 logging:
   level:
     com.frcalderon.shiftplanner: DEBUG
@@ -56,6 +61,10 @@ spring:
   config:
     activate:
       on-profile: test
+
+springdoc:
+  swagger-ui:
+    enabled: true
 
 logging:
   level:
