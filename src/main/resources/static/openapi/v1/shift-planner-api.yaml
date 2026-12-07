@@ -16,6 +16,8 @@ tags:
     description: Opening hours of a store for one ISO week, overriding its default hours
   - name: Effective schedule
     description: Opening hours that apply to a store in a given week
+  - name: Balance
+    description: Hours balance of an employee (positive means the company owes hours to the employee)
 paths:
   /stores:
     get:
@@ -456,6 +458,51 @@ paths:
           $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/InternalServerError'
+  /employees/{employeeId}/balance/adjustments:
+    parameters:
+      - $ref: '#/components/parameters/EmployeeIdPath'
+    post:
+      tags: [Balance]
+      operationId: createBalanceAdjustment
+      summary: Apply a manual adjustment to the hours balance of an employee
+      description: >-
+        Creates an immutable movement of type `MANUAL_ADJUSTMENT` and adds `hours` to the employee's `currentBalance`
+        in the same transaction. `hours` may be positive or negative but not zero, with at most 2 decimals and an
+        absolute value of at most 9999.99. `reason` must not be blank (at most 500 characters). Does not change the
+        employee's `version`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateBalanceAdjustmentRequest'
+            examples:
+              adjustment:
+                $ref: '#/components/examples/CreateBalanceAdjustmentRequest'
+      responses:
+        '201':
+          description: Adjustment applied
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BalanceAdjustmentResponse'
+              examples:
+                adjustment:
+                  $ref: '#/components/examples/BalanceAdjustmentResponse'
+        '400':
+          description: >-
+            Invalid request body or path; `errors[].field` refers to the request fields (`hours`, `reason`)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ValidationProblemDetail'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationProblemDetail'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
 components:
   parameters:
     IfMatch:
@@ -508,6 +555,15 @@ components:
         minimum: 1
         maximum: 100
         default: 20
+    EmployeeIdPath:
+      name: employeeId
+      in: path
+      required: true
+      description: Employee identifier
+      schema:
+        type: string
+        format: uuid
+        example: 0198f2d0-3a5c-7e21-8f64-1b7c9d2e4a53
     StoreIdPath:
       name: storeId
       in: path
@@ -728,6 +784,75 @@ components:
             $ref: '#/components/schemas/StoreResponse'
         page:
           $ref: '#/components/schemas/PageMetadata'
+    CreateBalanceAdjustmentRequest:
+      type: object
+      required: [hours, reason]
+      properties:
+        hours:
+          type: number
+          description: Hours to add (positive) or subtract (negative); not zero, at most 2 decimals, absolute value at most 9999.99
+          example: -2.5
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+          description: Must not be blank
+          example: Hours worked outside the plan
+    BalanceMovementResponse:
+      type: object
+      required: [id, employeeId, hours, type, reason, createdAt, createdBy]
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 0198f2e1-9a3b-7d10-8c25-3f6a7b1d9e42
+        employeeId:
+          type: string
+          format: uuid
+          example: 0198f2d0-3a5c-7e21-8f64-1b7c9d2e4a53
+        hours:
+          type: number
+          description: Signed hours, always rendered with 2 decimals
+          example: -2.50
+        type:
+          type: string
+          enum: [MANUAL_ADJUSTMENT, WEEK_CLOSURE]
+          example: MANUAL_ADJUSTMENT
+        reason:
+          type: string
+          example: Hours worked outside the plan
+        year:
+          type: integer
+          nullable: true
+          description: ISO week year, only for `WEEK_CLOSURE`
+        weekNumber:
+          type: integer
+          nullable: true
+          description: ISO week number, only for `WEEK_CLOSURE`
+        storeId:
+          type: string
+          format: uuid
+          nullable: true
+          description: Only for `WEEK_CLOSURE`
+        createdAt:
+          type: string
+          format: date-time
+          readOnly: true
+          example: '2026-10-22T09:15:30.123456Z'
+        createdBy:
+          type: string
+          readOnly: true
+          example: system
+    BalanceAdjustmentResponse:
+      type: object
+      required: [movement, currentBalance]
+      properties:
+        movement:
+          $ref: '#/components/schemas/BalanceMovementResponse'
+        currentBalance:
+          type: number
+          description: Employee balance after the movement, always rendered with 2 decimals
+          example: 1.25
     EmployeeRequest:
       type: object
       required: [name, email, defaultContractedHours]
@@ -995,6 +1120,23 @@ components:
           size: 20
           totalElements: 2
           totalPages: 1
+    CreateBalanceAdjustmentRequest:
+      summary: A negative adjustment
+      value:
+        hours: -2.5
+        reason: Hours worked outside the plan
+    BalanceAdjustmentResponse:
+      summary: Adjustment applied
+      value:
+        movement:
+          id: 0198f2e1-9a3b-7d10-8c25-3f6a7b1d9e42
+          employeeId: 0198f2d0-3a5c-7e21-8f64-1b7c9d2e4a53
+          hours: -2.50
+          type: MANUAL_ADJUSTMENT
+          reason: Hours worked outside the plan
+          createdAt: '2026-10-22T09:15:30.123456Z'
+          createdBy: system
+        currentBalance: 1.25
     EmployeeRequest:
       summary: Employee data
       value:
