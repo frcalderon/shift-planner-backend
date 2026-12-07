@@ -82,6 +82,8 @@ class BalanceMovementTest {
 		assertRejected(() -> closure(2026, 0, STORE), "weekNumber", "Range");
 		assertRejected(() -> closure(2026, 54, STORE), "weekNumber", "Range");
 		assertRejected(() -> closure(2026, 43, null), "storeId", "NotNull");
+		assertRejected(() -> closure(2025, 53, STORE), "weekNumber", "InvalidIsoWeek");
+		assertRejected(() -> closure(10000, 1, STORE), "year", "InvalidIsoWeek");
 	}
 
 	@Test

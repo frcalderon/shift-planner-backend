@@ -132,7 +132,15 @@ com.frcalderon.shiftplanner
   bloqueo #22): `GET /stores/{storeId}/weeks/{year}/{week}` (`GetWeekOverviewUseCase`, `readOnly` + `REPEATABLE_READ` para una lectura
   consistente) devuelve el horario efectivo actual (no congelado), asignaciones con turnos/horas, `daysWorked`/`daysOff` (= 7 − días
   trabajados, sin descontar días de tienda cerrada) y totales por día (siempre 7) y de semana, calculados en el dominio puro
-  `week/domain/WeekOverview` desde minutos. `closed`/`closedAt`/`closedBy` ya están en el contrato (`false`/`null` hasta #21).
+  `week/domain/WeekOverview` desde minutos. `closed`/`closedAt`/`closedBy` salen de `WeekClosure`.
+  Cierre (#21, irreversible): `POST /stores/{storeId}/weeks/{year}/{week}/close` → 201 `{storeId, year, week, closedAt, closedBy, movements}`
+  (`CloseWeekUseCase`, una transacción; `// TODO(#28): ADMIN only`). Orden: tienda 404 → `WEEK_NOT_ENDED` 409 (el domingo de la semana debe
+  haber pasado en `app.timezone`; el `Clock` es un bean, los tests lo fijan) → `WeekClosureRepository.lockExclusive` (`pg_advisory_xact_lock`
+  con clave `hashtextextended('week:<store>:<año>:<semana>')`, definida solo en `WeekLocks`; #22 tomará el lock compartido con la misma clave)
+  → `WEEK_ALREADY_CLOSED` 409 → plan por lote → un `WEEK_CLOSURE` por asignación con `plannedHours − contractedHours ≠ 0` (positivo = la empresa
+  debe horas; sin turnos cuenta 0.00 planificadas) → `week_closures` → `WeekClosedEvent` (incluye a quienes cuadran, con `movementId` nulo; los
+  listeners deben ser `@TransactionalEventListener(AFTER_COMMIT)`). Defensas: unique `uq_week_closures_store_week` (traducida a 409) e índice
+  único parcial de movimientos `WEEK_CLOSURE` por (empleado, tienda, año, semana). `week_closures.store_id` es `on delete cascade`.
 - Seguridad (#27): resource server OAuth2 sin estado (`shared/infrastructure/config/SecurityConfig`, `@EnableMethodSecurity`).
   Todo exige `Authorization: Bearer` salvo `/actuator/health/**` y, solo con `springdoc.swagger-ui.enabled=true`,
   Swagger y `/openapi/**`; cualquier ruta nueva queda protegida por defecto. Los JWT de Keycloak se validan en local

@@ -7,6 +7,7 @@ import java.time.DayOfWeek;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
@@ -53,7 +54,7 @@ class WeekOverviewTest {
 
 	@Test
 	void emptyWeekHasSevenZeroDaysAndZeroTotals() {
-		var overview = WeekOverview.of(storeId, schedule, List.of());
+		var overview = WeekOverview.of(storeId, schedule, List.of(), Optional.empty());
 
 		assertThat(overview.assignments()).isEmpty();
 		assertThat(overview.totals().days()).extracting(WeekOverview.DayTotal::day)
@@ -69,7 +70,7 @@ class WeekOverviewTest {
 	void splitShiftsAddUpOnTheirDayAndCountAsOneDayWorked() {
 		var ana = entry("Ana", "10", shift(MONDAY, "09:00", "13:00"), shift(MONDAY, "17:00", "21:00"));
 
-		var overview = WeekOverview.of(storeId, schedule, List.of(ana));
+		var overview = WeekOverview.of(storeId, schedule, List.of(ana), Optional.empty());
 
 		var item = overview.assignments().getFirst();
 		assertThat(item.hours().plannedHours()).isEqualTo(hours("8.00"));
@@ -85,7 +86,7 @@ class WeekOverviewTest {
 		var bea = entry("Bea", "20.50", shift(MONDAY, "09:00", "13:00"), shift(TUESDAY, "09:00", "10:30"));
 		var carlos = entry("Carlos", "5");
 
-		var overview = WeekOverview.of(storeId, schedule, List.of(ana, bea, carlos));
+		var overview = WeekOverview.of(storeId, schedule, List.of(ana, bea, carlos), Optional.empty());
 
 		var days = overview.totals().days();
 		assertThat(days.get(0).plannedHours()).isEqualTo(hours("8.25"));
@@ -100,7 +101,7 @@ class WeekOverviewTest {
 
 	@Test
 	void employeeWithoutShiftsHasZeroPlannedAllDaysOffAndFullNegativeDifference() {
-		var overview = WeekOverview.of(storeId, schedule, List.of(entry("Ana", "30")));
+		var overview = WeekOverview.of(storeId, schedule, List.of(entry("Ana", "30")), Optional.empty());
 
 		var item = overview.assignments().getFirst();
 		assertThat(item.hours().plannedHours()).isEqualTo(hours("0.00"));
@@ -114,7 +115,7 @@ class WeekOverviewTest {
 		var zoe = entry("Zoe", "1");
 		var ana = entry("Ana", "1");
 
-		var overview = WeekOverview.of(storeId, schedule, List.of(zoe, ana));
+		var overview = WeekOverview.of(storeId, schedule, List.of(zoe, ana), Optional.empty());
 
 		assertThat(overview.schedule()).isSameAs(schedule);
 		assertThat(overview.assignments()).extracting(WeekOverview.AssignmentOverview::employeeName)

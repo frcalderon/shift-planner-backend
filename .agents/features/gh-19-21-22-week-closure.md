@@ -1,6 +1,6 @@
 ---
 slug: gh-19-21-22-week-closure
-state: planned          # draft | planned | implementing | checking | ready | closed | needs-decision
+state: implementing          # draft | planned | implementing | checking | ready | closed | needs-decision
 size: L
 risk: high              # cierre irreversible que mueve saldos + concurrencia cierre/edicion
 plan_approved: yes
@@ -8,7 +8,7 @@ base: be23e35           # origin/develop (stores, employees, schedule, planning 
 candidate:
 tests: pending
 review: pending
-corrections: 0
+corrections: 1
 ---
 
 # GH-19/21/22 — Vista semanal, cierre de semana y bloqueo de semanas cerradas
@@ -131,11 +131,11 @@ Rama `feature/GH-21-week-closure`, desde develop con la fase 1 mergeada.
   - `WeekClosureRollbackIT`: `@MockitoSpyBean WeekClosureRepository` que falla en `save` tras aplicar movimientos → 500 y ningun movimiento, saldo ni clausura persistidos
   - `WeekClosureConcurrencyIT`: N hilos cierran la misma semana → exactamente un 201, resto 409, movimientos una sola vez
   - Evento: listener de test `@TransactionalEventListener(AFTER_COMMIT)` lo recibe una vez en el exito y nunca en 409/rollback
-- [ ] Migracion + persistencia + lock
-- [ ] Validacion `IsoWeek` en `BalanceMovement`
-- [ ] Caso de uso, evento, endpoint, spec
-- [ ] Vista semanal con `closed/closedAt/closedBy`
-- [ ] `./mvnw verify` verde. Hecho cuando: criterios #21 verificados; PR con `Closes #21`
+- [x] Migracion + persistencia + lock
+- [x] Validacion `IsoWeek` en `BalanceMovement`
+- [x] Caso de uso, evento, endpoint, spec
+- [x] Vista semanal con `closed/closedAt/closedBy`
+- [x] `./mvnw verify` verde. Hecho cuando: criterios #21 verificados; PR con `Closes #21`
 
 ### Fase 3 — GH-22: bloqueo de semanas cerradas
 Rama `feature/GH-22-lock-closed-weeks`, desde develop con la fase 2 mergeada (y #15–#17 si ya estan). Sin migracion.
@@ -189,6 +189,8 @@ Rama `feature/GH-22-lock-closed-weeks`, desde develop con la fase 2 mergeada (y 
 ## Registro
 - 2026-12-07 — creado y planificado (3 fases: #19 → #21 → #22) sobre base `be23e35`. `plan_approved: no`.
 - 2026-12-07 — fase 1 (#19) implementada en rama `feature/GH-19-week-overview`: `./mvnw clean verify` verde (645 tests, 0 fallos); pendiente PR con `Closes #19`.
+- 2026-12-07 — fase 2 (#21) implementada en rama `feature/GH-21-week-closure` (V9, `Clock` bean, cierre + evento, vista con cierre real): `./mvnw clean verify` verde (457 unit + 245 IT, 0 fallos); pendiente revisión (riesgo high) y PR con `Closes #21`.
+- 2026-12-07 — fase 2 (#21) corrección acotada tras revisión opus/high: movimientos aplicados en orden (employeeId, assignment id), violación de `uq_balance_movements_week_closure` → `WEEK_CLOSURE_MOVEMENT_ALREADY_EXISTS` en balance y `WEEK_ALREADY_CLOSED` 409 en el cierre, `closed_at` sin `default now()`. Rebasada sobre develop `4e0edf4` (#16) sin conflictos; V9 sigue libre. `./mvnw clean verify` verde (467 unit + 248 IT).
 
 ## Decisiones del usuario (2026-12-07)
 - D18: no se congela el horario al cerrar; la vista de una semana cerrada muestra el horario efectivo actual.
@@ -201,3 +203,8 @@ Rama `feature/GH-22-lock-closed-weeks`, desde develop con la fase 2 mergeada (y 
 - Notas para fases siguientes: #21 sustituye `closed/closedAt/closedBy` constantes en `WeekRestMapper`; #45 necesitará el email del empleado (vía `ListEmployeesByIdUseCase` o ampliando `WeekPlanEntry`).
 - Tests: 645 (unit + IT).
 - Rebasado sobre develop `bd8a777` (#15): overlap `src/main/resources/static/openapi/v1/shift-planner-api.yaml` (solo adiciones: 234 líneas, 0 borradas); candidato `2f23633bd9ed71a4`; tests 440 unit + 223 IT.
+
+## Recibo de revisión — fase 2 (#21)
+- Candidato `a876c8c211ed402c` (base `ba48222`), revisión opus riesgo high: approved-with-notes, sin bloqueantes. Verificado: una sola transacción (rollback ITs reales), lock exclusivo antes de la comprobación y la lectura del plan, signo planned − contracted, diferencia 0 sin movimiento pero en el evento, `WEEK_NOT_ENDED` (lunes 00:00 cerrable), evento solo tras commit, cascade coherente con D6.
+- Corrección única: movimientos aplicados por `employeeId` (evita deadlock entre cierres de tiendas con empleados compartidos); violación del índice parcial → 409 `WEEK_ALREADY_CLOSED`; `closedAt` ya consistente (auditoría truncada a µs, cubierto por IT); `default now()` eliminado de V9.
+- Rebasado sobre develop `4e0edf4` (#16) sin conflictos. Candidato final `c8d89d7b388bd011`. Tests: 467 unit + 248 IT.

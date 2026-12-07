@@ -7,7 +7,9 @@ import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
@@ -23,6 +25,8 @@ import com.frcalderon.shiftplanner.shared.domain.IsoWeek;
 import com.frcalderon.shiftplanner.store.application.usecase.GetStoreUseCase;
 import com.frcalderon.shiftplanner.store.domain.Store;
 import com.frcalderon.shiftplanner.store.domain.exception.StoreNotFoundException;
+import com.frcalderon.shiftplanner.week.domain.WeekClosure;
+import com.frcalderon.shiftplanner.week.domain.repository.WeekClosureRepository;
 
 @ExtendWith(MockitoExtension.class)
 class GetWeekOverviewUseCaseTest {
@@ -36,11 +40,14 @@ class GetWeekOverviewUseCaseTest {
 	@Mock
 	private GetWeekPlanUseCase getWeekPlan;
 
+	@Mock
+	private WeekClosureRepository closures;
+
 	private final UUID storeId = UUID.randomUUID();
 	private final IsoWeek week = new IsoWeek(2026, 43);
 
 	private GetWeekOverviewUseCase useCase() {
-		return new GetWeekOverviewUseCase(getStore, scheduleResolver, getWeekPlan);
+		return new GetWeekOverviewUseCase(getStore, scheduleResolver, getWeekPlan, closures);
 	}
 
 	@Test
@@ -49,6 +56,7 @@ class GetWeekOverviewUseCaseTest {
 		given(getStore.get(storeId)).willReturn(new Store(storeId, "Centro", null, null));
 		given(scheduleResolver.resolve(storeId, week)).willReturn(schedule);
 		given(getWeekPlan.get(storeId, week)).willReturn(List.of());
+		given(closures.find(storeId, week)).willReturn(Optional.empty());
 
 		var overview = useCase().get(storeId, week);
 
@@ -62,11 +70,23 @@ class GetWeekOverviewUseCaseTest {
 	}
 
 	@Test
+	void includesTheClosureOfAClosedWeek() {
+		var closure = new WeekClosure(UUID.randomUUID(), storeId, week, Instant.parse("2026-10-26T08:00:00Z"), "admin");
+		given(getStore.get(storeId)).willReturn(new Store(storeId, "Centro", null, null));
+		given(scheduleResolver.resolve(storeId, week))
+				.willReturn(new EffectiveSchedule(week, EffectiveSchedule.Source.DEFAULT, WeeklyHours.allClosed()));
+		given(getWeekPlan.get(storeId, week)).willReturn(List.of());
+		given(closures.find(storeId, week)).willReturn(Optional.of(closure));
+
+		assertThat(useCase().get(storeId, week).closure()).contains(closure);
+	}
+
+	@Test
 	void unknownStoreIsReportedWithoutReadingAnythingElse() {
 		given(getStore.get(storeId)).willThrow(new StoreNotFoundException(storeId));
 
 		assertThatThrownBy(() -> useCase().get(storeId, week)).isInstanceOf(StoreNotFoundException.class);
-		verifyNoInteractions(scheduleResolver, getWeekPlan);
+		verifyNoInteractions(scheduleResolver, getWeekPlan, closures);
 	}
 
 }

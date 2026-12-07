@@ -11,6 +11,7 @@ import com.frcalderon.shiftplanner.schedule.application.service.StoreScheduleRes
 import com.frcalderon.shiftplanner.shared.domain.IsoWeek;
 import com.frcalderon.shiftplanner.store.application.usecase.GetStoreUseCase;
 import com.frcalderon.shiftplanner.week.domain.WeekOverview;
+import com.frcalderon.shiftplanner.week.domain.repository.WeekClosureRepository;
 
 @Service
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -19,18 +20,20 @@ public class GetWeekOverviewUseCase {
 	private final GetStoreUseCase getStore;
 	private final StoreScheduleResolver scheduleResolver;
 	private final GetWeekPlanUseCase getWeekPlan;
+	private final WeekClosureRepository closures;
 
 	public GetWeekOverviewUseCase(GetStoreUseCase getStore, StoreScheduleResolver scheduleResolver,
-			GetWeekPlanUseCase getWeekPlan) {
+			GetWeekPlanUseCase getWeekPlan, WeekClosureRepository closures) {
 		this.getStore = getStore;
 		this.scheduleResolver = scheduleResolver;
 		this.getWeekPlan = getWeekPlan;
+		this.closures = closures;
 	}
 
 	public WeekOverview get(UUID storeId, IsoWeek week) {
 		getStore.get(storeId);
 		var schedule = scheduleResolver.resolve(storeId, week);
-		return WeekOverview.of(storeId, schedule, getWeekPlan.get(storeId, week));
+		return WeekOverview.of(storeId, schedule, getWeekPlan.get(storeId, week), closures.find(storeId, week));
 	}
 
 }

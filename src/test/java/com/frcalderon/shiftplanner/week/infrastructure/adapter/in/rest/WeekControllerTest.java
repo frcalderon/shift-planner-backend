@@ -9,6 +9,7 @@ import java.math.BigDecimal;
 import java.time.DayOfWeek;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
@@ -29,7 +30,15 @@ import com.frcalderon.shiftplanner.shared.domain.Audit;
 import com.frcalderon.shiftplanner.shared.domain.IsoWeek;
 import com.frcalderon.shiftplanner.shared.infrastructure.config.SecurityConfig;
 import com.frcalderon.shiftplanner.store.domain.exception.StoreNotFoundException;
+import com.frcalderon.shiftplanner.week.application.usecase.CloseWeekUseCase;
 import com.frcalderon.shiftplanner.week.application.usecase.GetWeekOverviewUseCase;
+import com.frcalderon.shiftplanner.week.domain.WeekClosure;
+import com.frcalderon.shiftplanner.week.domain.WeekClosureResult;
+import com.frcalderon.shiftplanner.week.domain.exception.WeekAlreadyClosedException;
+import com.frcalderon.shiftplanner.week.domain.exception.WeekNotEndedException;
+import com.frcalderon.shiftplanner.balance.domain.BalanceMovement;
+import com.frcalderon.shiftplanner.balance.domain.BalanceMovementType;
+import java.time.Instant;
 import com.frcalderon.shiftplanner.week.domain.WeekOverview;
 
 @WebMvcTest(WeekController.class)
@@ -38,12 +47,16 @@ import com.frcalderon.shiftplanner.week.domain.WeekOverview;
 class WeekControllerTest {
 
 	private static final String URI = "/api/v1/stores/{storeId}/weeks/{year}/{week}";
+	private static final String CLOSE_URI = URI + "/close";
 
 	@Autowired
 	private MockMvcTester mvc;
 
 	@MockitoBean
 	private GetWeekOverviewUseCase getWeekOverview;
+
+	@MockitoBean
+	private CloseWeekUseCase closeWeek;
 
 	private final UUID storeId = UUID.randomUUID();
 	private final IsoWeek week = new IsoWeek(2026, 43);
@@ -58,7 +71,7 @@ class WeekControllerTest {
 				new AssignmentHours(assignment.contractedHours(), new BigDecimal("4.25")));
 		var schedule = new EffectiveSchedule(week, EffectiveSchedule.Source.DEFAULT, WeeklyHours.allClosed());
 		given(getWeekOverview.get(storeId, week))
-				.willReturn(WeekOverview.of(storeId, schedule, List.of(entry)));
+				.willReturn(WeekOverview.of(storeId, schedule, List.of(entry), Optional.empty()));
 
 		var result = mvc.get().with(admin()).uri(URI, storeId, 2026, 43).exchange();
 
@@ -79,6 +92,89 @@ class WeekControllerTest {
 		assertThat(result).bodyJson().hasPath("$.closedAt");
 		assertThat(result).bodyJson().extractingPath("$.closedAt").isNull();
 		assertThat(result).bodyJson().extractingPath("$.closedBy").isNull();
+	}
+
+	@Test
+	void aClosedWeekOverviewShowsTheClosure() {
+		var schedule = new EffectiveSchedule(week, EffectiveSchedule.Source.DEFAULT, WeeklyHours.allClosed());
+		var closure = new WeekClosure(UUID.randomUUID(), storeId, week, Instant.parse("2026-10-26T08:00:00Z"), "admin");
+		given(getWeekOverview.get(storeId, week))
+				.willReturn(WeekOverview.of(storeId, schedule, List.of(), Optional.of(closure)));
+
+		var result = mvc.get().with(admin()).uri(URI, storeId, 2026, 43).exchange();
+
+		assertThat(result).hasStatus(200);
+		assertThat(result).bodyJson().extractingPath("$.closed").isEqualTo(true);
+		assertThat(result).bodyJson().extractingPath("$.closedAt").isEqualTo("2026-10-26T08:00:00Z");
+		assertThat(result).bodyJson().extractingPath("$.closedBy").isEqualTo("admin");
+	}
+
+	@Test
+	void closingReturns201WithTheClosureAndItsMovements() {
+		var employeeId = UUID.randomUUID();
+		var closure = new WeekClosure(UUID.randomUUID(), storeId, week, Instant.parse("2026-10-26T08:00:00Z"), "admin");
+		var movement = new BalanceMovement(UUID.randomUUID(), employeeId, new BigDecimal("-4.5"),
+				BalanceMovementType.WEEK_CLOSURE, "Week closure 2026-W43", 2026, 43, storeId,
+				Instant.parse("2026-10-26T08:00:00Z"), "admin");
+		given(closeWeek.close(storeId, week)).willReturn(new WeekClosureResult(closure, List.of(movement)));
+
+		var result = mvc.post().with(admin()).uri(CLOSE_URI, storeId, 2026, 43).exchange();
+
+		assertThat(result).hasStatus(201);
+		assertThat(result).bodyJson().extractingPath("$.storeId").isEqualTo(storeId.toString());
+		assertThat(result).bodyJson().extractingPath("$.year").isEqualTo(2026);
+		assertThat(result).bodyJson().extractingPath("$.week").isEqualTo(43);
+		assertThat(result).bodyJson().extractingPath("$.closedBy").isEqualTo("admin");
+		assertThat(result).bodyJson().extractingPath("$.movements[0].hours").isEqualTo(-4.5);
+		assertThat(result).bodyJson().extractingPath("$.movements[0].type").isEqualTo("WEEK_CLOSURE");
+		assertThat(result).bodyJson().extractingPath("$.movements[0].employeeId").isEqualTo(employeeId.toString());
+	}
+
+	@Test
+	void closingAlreadyClosedWeekReturns409() {
+		given(closeWeek.close(storeId, week)).willThrow(new WeekAlreadyClosedException(storeId, week));
+
+		var result = mvc.post().with(admin()).uri(CLOSE_URI, storeId, 2026, 43).exchange();
+
+		assertThat(result).hasStatus(409).hasContentType("application/problem+json");
+		assertThat(result).bodyJson().extractingPath("$.code").isEqualTo("WEEK_ALREADY_CLOSED");
+		assertThat(result).bodyJson().extractingPath("$.storeId").isEqualTo(storeId.toString());
+		assertThat(result).bodyJson().extractingPath("$.year").isEqualTo(2026);
+		assertThat(result).bodyJson().extractingPath("$.week").isEqualTo(43);
+	}
+
+	@Test
+	void closingAWeekThatHasNotEndedReturns409() {
+		given(closeWeek.close(storeId, week)).willThrow(new WeekNotEndedException(storeId, week));
+
+		var result = mvc.post().with(admin()).uri(CLOSE_URI, storeId, 2026, 43).exchange();
+
+		assertThat(result).hasStatus(409);
+		assertThat(result).bodyJson().extractingPath("$.code").isEqualTo("WEEK_NOT_ENDED");
+	}
+
+	@Test
+	void closingInUnknownStoreReturns404() {
+		given(closeWeek.close(storeId, week)).willThrow(new StoreNotFoundException(storeId));
+
+		assertThat(mvc.post().with(admin()).uri(CLOSE_URI, storeId, 2026, 43).exchange()).hasStatus(404);
+	}
+
+	@Test
+	void closingAnInvalidWeekReturns400BeforeTouchingTheUseCase() {
+		var result = mvc.post().with(admin()).uri(CLOSE_URI, storeId, 2025, 53).exchange();
+
+		assertThat(result).hasStatus(400);
+		assertThat(result).bodyJson().extractingPath("$.errors[0].code").isEqualTo("InvalidIsoWeek");
+		verifyNoInteractions(closeWeek);
+	}
+
+	@Test
+	void closingWithoutTokenReturns401() {
+		var result = mvc.post().uri(CLOSE_URI, storeId, 2026, 43).exchange();
+
+		assertThat(result).hasStatus(401).hasContentType("application/problem+json");
+		verifyNoInteractions(closeWeek);
 	}
 
 	@Test
