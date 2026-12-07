@@ -5,6 +5,8 @@ import java.time.Instant;
 import java.util.UUID;
 
 import com.frcalderon.shiftplanner.balance.domain.exception.InvalidBalanceMovementException;
+import com.frcalderon.shiftplanner.shared.domain.IsoWeek;
+import com.frcalderon.shiftplanner.shared.domain.exception.DomainValidationException;
 
 public record BalanceMovement(UUID id, UUID employeeId, BigDecimal hoursAmount, BalanceMovementType type,
 		String reason, Integer year, Integer weekNumber, UUID storeId, Instant createdAt, String createdBy) {
@@ -57,6 +59,13 @@ public record BalanceMovement(UUID id, UUID employeeId, BigDecimal hoursAmount, 
 			}
 			if (storeId == null) {
 				throw new InvalidBalanceMovementException("storeId", "NotNull", "storeId is required for a week closure");
+			}
+			try {
+				new IsoWeek(year, weekNumber);
+			}
+			catch (DomainValidationException ex) {
+				throw new InvalidBalanceMovementException("week".equals(ex.field()) ? "weekNumber" : ex.field(),
+						"InvalidIsoWeek", ex.getMessage());
 			}
 		}
 		else {

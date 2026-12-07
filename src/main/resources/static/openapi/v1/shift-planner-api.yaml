@@ -23,7 +23,7 @@ tags:
   - name: Shifts
     description: Shifts of an assignment (a day of the week with a start and end time)
   - name: Weeks
-    description: Whole week of a store (schedule, assignments, shifts and hour totals) in one call
+    description: Whole week of a store (schedule, assignments, shifts and hour totals) in one call, and its closure
 security:
   - bearerAuth: []
 paths:
@@ -514,8 +514,8 @@ paths:
         (always 7 entries, Monday to Sunday) and for the week. `plannedHours` is the sum of the shift durations,
         `difference` is `plannedHours - contractedHours` (negative while hours are missing), `daysWorked` counts the
         days with at least one shift and `daysOff` is `7 - daysWorked`. All hour values have 2 decimals. A week
-        without assignments returns empty `assignments` and `0.00` totals. `closed` is `false` and `closedAt`/`closedBy`
-        are `null` until the week closure exists.
+        without assignments returns empty `assignments` and `0.00` totals. `closed` tells whether the week has been closed;
+        `closedAt`/`closedBy` are `null` while it is open.
       responses:
         '200':
           description: Week of the store
@@ -532,6 +532,63 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /stores/{storeId}/weeks/{year}/{week}/close:
+    parameters:
+      - $ref: '#/components/parameters/StoreIdPath'
+      - $ref: '#/components/parameters/IsoYear'
+      - $ref: '#/components/parameters/IsoWeekNumber'
+    post:
+      tags: [Weeks]
+      operationId: closeWeek
+      summary: Close (consolidate) a week of a store
+      description: >-
+        Irreversible. Converts `plannedHours - contractedHours` of each assignment of the week into a `WEEK_CLOSURE`
+        balance movement (positive means the company owes hours to the employee; an assignment without shifts counts as
+        0.00 planned hours, so it yields a negative movement equal to its contracted hours) and records the closure, all
+        in one transaction: if anything fails nothing is persisted. Assignments whose hours match exactly get no
+        movement; a week without assignments closes with an empty `movements`. Only weeks that have ended can be
+        closed (the Sunday has passed in the application time zone): otherwise 409 `WEEK_NOT_ENDED`. Closing an already
+        closed week, also when two requests race, answers 409 `WEEK_ALREADY_CLOSED`. `closedBy` is the authenticated
+        user. Any authenticated user can close for now.
+      responses:
+        '201':
+          description: Week closed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WeekClosureResponse'
+              examples:
+                closure:
+                  $ref: '#/components/examples/WeekClosureResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: >-
+            The week has not ended yet (`WEEK_NOT_ENDED`) or it is already closed (`WEEK_ALREADY_CLOSED`); both carry
+            `storeId`, `year` and `week`
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/BusinessProblemDetail'
+              examples:
+                alreadyClosed:
+                  $ref: '#/components/examples/WeekAlreadyClosedProblem'
+                notEnded:
+                  $ref: '#/components/examples/WeekNotEndedProblem'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BusinessProblemDetail'
+              examples:
+                alreadyClosed:
+                  $ref: '#/components/examples/WeekAlreadyClosedProblem'
+                notEnded:
+                  $ref: '#/components/examples/WeekNotEndedProblem'
         '500':
           $ref: '#/components/responses/InternalServerError'
   /employees/{employeeId}/balance/adjustments:
@@ -1976,7 +2033,7 @@ components:
           $ref: '#/components/schemas/WeekTotals'
         closed:
           type: boolean
-          description: Whether the week has been closed (always `false` until the week closure exists)
+          description: Whether the week has been closed
           example: false
         closedAt:
           type: string
@@ -1987,6 +2044,35 @@ components:
           type: string
           nullable: true
           description: Who closed the week; `null` while it is open
+    WeekClosureResponse:
+      type: object
+      required: [storeId, year, week, closedAt, closedBy, movements]
+      properties:
+        storeId:
+          type: string
+          format: uuid
+          example: 0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
+        year:
+          type: integer
+          format: int32
+          example: 2026
+        week:
+          type: integer
+          format: int32
+          example: 43
+        closedAt:
+          type: string
+          format: date-time
+          example: '2026-10-26T08:00:00.123456Z'
+        closedBy:
+          type: string
+          description: Username of the authenticated user that closed the week
+          example: admin
+        movements:
+          type: array
+          description: One `WEEK_CLOSURE` movement per assignment whose difference is not zero (empty when every assignment matches)
+          items:
+            $ref: '#/components/schemas/BalanceMovementResponse'
   examples:
     StoreRequest:
       summary: Store data
@@ -2467,3 +2553,46 @@ components:
         closed: false
         closedAt: null
         closedBy: null
+    WeekClosureResponse:
+      summary: Week 43 of 2026 closed with one surplus movement
+      value:
+        storeId: 0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
+        year: 2026
+        week: 43
+        closedAt: '2026-10-26T08:00:00.123456Z'
+        closedBy: admin
+        movements:
+          - id: 0198f2d9-1c4e-7a02-9b37-5d8e2f0a6c13
+            employeeId: 0198f2d0-3a5c-7e21-8f64-1b7c9d2e4a53
+            hours: 4.00
+            type: WEEK_CLOSURE
+            reason: Week closure 2026-W43
+            year: 2026
+            weekNumber: 43
+            storeId: 0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
+            createdAt: '2026-10-26T08:00:00.123456Z'
+            createdBy: admin
+    WeekAlreadyClosedProblem:
+      summary: The week is already closed
+      value:
+        type: about:blank
+        title: Conflict
+        status: 409
+        detail: The week is already closed
+        instance: /api/v1/stores/0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70/weeks/2026/43/close
+        code: WEEK_ALREADY_CLOSED
+        storeId: 0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
+        year: 2026
+        week: 43
+    WeekNotEndedProblem:
+      summary: The week has not ended yet
+      value:
+        type: about:blank
+        title: Conflict
+        status: 409
+        detail: The week has not ended yet
+        instance: /api/v1/stores/0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70/weeks/2026/43/close
+        code: WEEK_NOT_ENDED
+        storeId: 0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
+        year: 2026
+        week: 43

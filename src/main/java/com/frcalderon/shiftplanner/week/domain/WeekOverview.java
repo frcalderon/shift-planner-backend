@@ -5,6 +5,7 @@ import java.time.DayOfWeek;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -17,7 +18,7 @@ import com.frcalderon.shiftplanner.schedule.domain.EffectiveSchedule;
 import com.frcalderon.shiftplanner.shared.domain.IsoWeek;
 
 public record WeekOverview(UUID storeId, IsoWeek week, EffectiveSchedule schedule,
-		List<AssignmentOverview> assignments, Totals totals) {
+		List<AssignmentOverview> assignments, Totals totals, Optional<WeekClosure> closure) {
 
 	private static final int DAYS_IN_WEEK = 7;
 
@@ -32,7 +33,8 @@ public record WeekOverview(UUID storeId, IsoWeek week, EffectiveSchedule schedul
 			BigDecimal difference) {
 	}
 
-	public static WeekOverview of(UUID storeId, EffectiveSchedule schedule, List<WeekPlanEntry> plan) {
+	public static WeekOverview of(UUID storeId, EffectiveSchedule schedule, List<WeekPlanEntry> plan,
+			Optional<WeekClosure> closure) {
 		var assignments = plan.stream().map(WeekOverview::toOverview).toList();
 		var allShifts = plan.stream().flatMap(entry -> entry.shifts().stream()).toList();
 		Map<DayOfWeek, List<Shift>> byDay = allShifts.stream().collect(Collectors.groupingBy(Shift::day));
@@ -42,7 +44,7 @@ public record WeekOverview(UUID storeId, IsoWeek week, EffectiveSchedule schedul
 		var contracted = plan.stream().map(entry -> entry.hours().contractedHours()).reduce(BigDecimal.ZERO,
 				BigDecimal::add).setScale(2);
 		return new WeekOverview(storeId, schedule.week(), schedule, assignments,
-				new Totals(days, planned, contracted, planned.subtract(contracted)));
+				new Totals(days, planned, contracted, planned.subtract(contracted)), closure);
 	}
 
 	private static AssignmentOverview toOverview(WeekPlanEntry entry) {
