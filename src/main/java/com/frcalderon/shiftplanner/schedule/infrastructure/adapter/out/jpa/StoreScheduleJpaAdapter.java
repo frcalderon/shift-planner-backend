@@ -1,7 +1,9 @@
 package com.frcalderon.shiftplanner.schedule.infrastructure.adapter.out.jpa;
 
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Component;
 
@@ -26,6 +28,12 @@ class StoreScheduleJpaAdapter implements StoreScheduleRepository {
 		var rows = repository.findByIdStoreIdAndIdIsoYearAndIdWeekNumberOrderByIdDayOfWeek(storeId, week.year(),
 				(short) week.week());
 		return rows.isEmpty() ? Optional.empty() : Optional.of(mapper.toDomain(rows));
+	}
+
+	@Override
+	public Set<IsoWeek> findOverrideWeeksFrom(UUID storeId, IsoWeek from) {
+		return repository.findOverrideWeeksFrom(storeId, from.year(), (short) from.week()).stream()
+				.map(week -> new IsoWeek(week.getIsoYear(), week.getWeekNumber())).collect(Collectors.toSet());
 	}
 
 	@Override

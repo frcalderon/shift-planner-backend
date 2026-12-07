@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import java.time.DayOfWeek;
 import java.time.LocalTime;
 import java.util.Arrays;
+import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -30,6 +31,7 @@ import com.frcalderon.shiftplanner.schedule.application.usecase.GetDefaultHoursU
 import com.frcalderon.shiftplanner.schedule.application.usecase.ReplaceDefaultHoursUseCase;
 import com.frcalderon.shiftplanner.schedule.domain.DayHours;
 import com.frcalderon.shiftplanner.schedule.domain.WeeklyHours;
+import com.frcalderon.shiftplanner.schedule.domain.exception.ScheduleConflictsWithShiftsException;
 import com.frcalderon.shiftplanner.store.domain.exception.StoreNotFoundException;
 
 @WebMvcTest(DefaultHoursController.class)
@@ -105,6 +107,19 @@ class DefaultHoursControllerTest {
 		verify(replaceDefaultHours).replace(eq(storeId), captor.capture());
 		assertThat(captor.getValue().days().get(0)).isEqualTo(
 				DayHours.open(DayOfWeek.MONDAY, LocalTime.of(8, 15), LocalTime.of(20, 45)));
+	}
+
+	@Test
+	void putWithConflictingShiftsReturns409WithTheShiftIds() {
+		var shiftId = UUID.randomUUID();
+		given(replaceDefaultHours.replace(eq(storeId), any()))
+				.willThrow(new ScheduleConflictsWithShiftsException(List.of(shiftId)));
+
+		var result = put(week(7, "08:15", "20:45"));
+
+		assertThat(result).hasStatus(409).hasContentType(PROBLEM_JSON);
+		assertThat(result).bodyJson().extractingPath("$.code").isEqualTo("SCHEDULE_CONFLICTS_WITH_SHIFTS");
+		assertThat(result).bodyJson().extractingPath("$.shiftIds").isEqualTo(List.of(shiftId.toString()));
 	}
 
 	@Test

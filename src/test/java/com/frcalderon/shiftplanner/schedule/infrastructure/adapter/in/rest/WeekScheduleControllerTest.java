@@ -12,6 +12,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import java.time.DayOfWeek;
 import java.time.LocalTime;
 import java.util.Arrays;
+import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -32,6 +33,7 @@ import com.frcalderon.shiftplanner.schedule.application.usecase.GetWeekScheduleU
 import com.frcalderon.shiftplanner.schedule.application.usecase.ReplaceWeekScheduleUseCase;
 import com.frcalderon.shiftplanner.schedule.domain.DayHours;
 import com.frcalderon.shiftplanner.schedule.domain.WeeklyHours;
+import com.frcalderon.shiftplanner.schedule.domain.exception.ScheduleConflictsWithShiftsException;
 import com.frcalderon.shiftplanner.schedule.domain.exception.StoreScheduleNotFoundException;
 import com.frcalderon.shiftplanner.shared.domain.IsoWeek;
 import com.frcalderon.shiftplanner.store.domain.exception.StoreNotFoundException;
@@ -167,6 +169,24 @@ class WeekScheduleControllerTest {
 
 		assertThat(result).hasStatus(400);
 		assertThat(result).bodyJson().extractingPath("$.errors[0].code").isEqualTo("InvalidIsoWeek");
+	}
+
+	@Test
+	void putAndDeleteWithConflictingShiftsReturn409WithTheShiftIds() {
+		var shiftId = UUID.randomUUID();
+		given(replaceWeekSchedule.replace(eq(storeId), eq(week), any(WeeklyHours.class)))
+				.willThrow(new ScheduleConflictsWithShiftsException(List.of(shiftId)));
+		doThrow(new ScheduleConflictsWithShiftsException(List.of(shiftId))).when(deleteWeekSchedule)
+				.delete(storeId, week);
+
+		var put = put(2026, 43, body("08:15", "20:45"));
+		var delete = mvc.delete().with(admin()).uri(URI, storeId, 2026, 43).exchange();
+
+		for (var result : List.of(put, delete)) {
+			assertThat(result).hasStatus(409).hasContentType(PROBLEM_JSON);
+			assertThat(result).bodyJson().extractingPath("$.code").isEqualTo("SCHEDULE_CONFLICTS_WITH_SHIFTS");
+			assertThat(result).bodyJson().extractingPath("$.shiftIds").isEqualTo(List.of(shiftId.toString()));
+		}
 	}
 
 	@Test

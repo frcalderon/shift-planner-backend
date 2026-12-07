@@ -1,13 +1,13 @@
 ---
 slug: gh-15-16-17-shift-rules
-state: planned
+state: ready  # draft | planned | implementing | checking | ready | closed | needs-decision
 size: L
 risk: medium
 plan_approved: yes
-base: be23e35
-candidate:
-tests: pending
-review: pending
+base: 54f8796821ec38bf6f1983f99a10b85ab23f63d4
+candidate: 85c70c570061dcb7 # hash del candidato congelado (candidate.sh)
+tests: pass  # pending | pass | fail
+review: approved-with-notes  # pending | approved | approved-with-notes | changes-requested
 corrections: 1
 ---
 
@@ -38,8 +38,8 @@ fuera de horas (#17). Una fase, rama y PR por issue, en orden 15 -> 16 -> 17 (ca
 - [x] #15: solape (mismo empleado, misma semana ISO y dia, todas las tiendas, `[start,end)`) -> 409 `SHIFT_OVERLAP` con id del turno en conflicto.
 - [x] #15: tests unitarios de solape, contenido, bordes que se tocan, otro dia, otro empleado y auto-edicion.
 - [x] #16: dia cerrado -> 409 `STORE_CLOSED`; fuera de horas -> 409 `SHIFT_OUTSIDE_STORE_HOURS`; tests con horario override y por defecto.
-- [ ] #17: reducir horas (defecto, override o borrado de override) con turnos en conflicto -> 409 `SCHEDULE_CONFLICTS_WITH_SHIFTS` con la lista; sin conflicto -> 200; ITs.
-- [ ] `ArchitectureTest` en verde (sin ciclos), `./mvnw verify` en verde, sin `TODO(#15|#16|#17)` restantes.
+- [x] #17: reducir horas (defecto, override o borrado de override) con turnos en conflicto -> 409 `SCHEDULE_CONFLICTS_WITH_SHIFTS` con la lista; sin conflicto -> 200; ITs.
+- [x] `ArchitectureTest` en verde (sin ciclos), `./mvnw verify` en verde, sin `TODO(#15|#16|#17)` restantes.
 
 ## Decisiones
 | Decisión | Elegido | Alternativa | Por qué |
@@ -80,10 +80,10 @@ fuera de horas (#17). Una fase, rama y PR por issue, en orden 15 -> 16 -> 17 (ca
 - Riesgo: medium (inversion de dependencias, contrato nuevo de 409 en 3 endpoints PUT/DELETE)
 - Ficheros previstos: `schedule/domain/ScheduledShift`, `schedule/domain/repository/ScheduledShiftsQuery`, `schedule/domain/exception/ScheduleConflictsWithShiftsException`; `schedule/application/service/ScheduleChangeGuard` (valida lista de turnos contra `WeeklyHours`, reutiliza `DayHours.contains`); `StoreScheduleRepository` (nuevo `findOverrideWeeks(storeId, from)`); los tres usecases de `schedule` (quitar `TODO(#17)`, conservar `TODO(#22)`); `planning/infrastructure/adapter/out/jpa/ScheduledShiftsJpaAdapter` (+ metodo en `ShiftJpaRepository`); `Clock`; `ScheduleExceptionHandler` si hace falta; spec OpenAPI (409 en los 3 endpoints).
 - Tests: unitario del guard (sin turnos, turnos dentro, fuera, dia pasado a cerrado, borde exacto); usecases con puerto mockeado; `ScheduledShiftsJpaAdapterIT`; ITs de API con `TestTokens` (reducir defecto con conflicto -> 409 y `shiftIds`, sin conflicto -> 200, defecto no afecta semanas con override ni pasadas, reemplazar override, borrar override con conflicto contra el defecto); `ArchitectureTest` demuestra que no hay ciclo.
-- [ ] Puerto en schedule + adaptador en planning
-- [ ] Guard y uso en los tres casos de uso
-- [ ] Clock y filtro de semanas afectadas
-- [ ] Spec OpenAPI actualizada; ITs en verde
+- [x] Puerto en schedule + adaptador en planning
+- [x] Guard y uso en los tres casos de uso
+- [x] Clock y filtro de semanas afectadas
+- [x] Spec OpenAPI actualizada; ITs en verde
 - Hecho: `./mvnw verify` verde, ArchUnit verde, sin `TODO(#17)`, PR con `Closes #17`.
 
 ## Riesgos transversales
@@ -119,3 +119,11 @@ fuera de horas (#17). Una fase, rama y PR por issue, en orden 15 -> 16 -> 17 (ca
 - El revisor dudó de que existiera la regla de ciclos: el orquestador comprobó `contextsAreFreeOfCycles` en `ArchitectureTest`; bordes cubiertos en `ShiftApiIT.closedDayAndOutsideHoursAreRejectedAndEdgesAreAllowed`.
 - Tests: 434 unit + 220 IT. Pendiente al rebasar sobre #19: abrir las tiendas en los fixtures de `WeekOverviewApiIT`.
 - Rebasado sobre develop `ba48222` (#19): conflictos none; fixtures adaptados WeekOverviewApiIT; candidato `6532b8aa971a4c40`; tests 448 unit + 226 IT.
+- 2026-12-07 — fase 3 (#17 cambios de horario) implementada en `feature/GH-17-schedule-change-guard`; `./mvnw clean verify` verde (sin commit). Adaptaciones al estado de develop: `ScheduleChangeGuard` usa `WeekLockGuard.closedWeeks` y el `Clock`; `StoreScheduleRepository.findOverrideWeeksFrom` excluye semanas con override; el borrado de override comprueba la existencia (404) antes del conflicto; respuestas 409 `ScheduleConflictsWithShifts` y `WeekScheduleConflict` (WEEK_CLOSED + conflicto).
+- 2026-12-07 — corrección acotada de la revisión de #17: tests de frontera ISO (2026-12-31 y 2027-01-01), migración V10 con índice `ix_weekly_assignments_store_week`, Javadoc de `ScheduleChangeGuard` eliminado, carga completa de turnos futuros anotada en AGENTS.md; candidato `d831de5d2476f4bf`; tests 489 unit + 274 IT.
+
+## Recibo de revisión — fase 3 (#17)
+- Candidato `87bb30d3b9389d60` (base `a67bd40`), revisión sonnet riesgo medium: approved-with-notes, sin bloqueantes. Verificado: semana actual desde `Clock` (año ISO), comparación de tuplas (año, semana) en ambas consultas, semanas pasadas nunca leídas, overrides y semanas cerradas excluidos, orden 404 → WEEK_CLOSED → 404 sin override → conflicto, puerto en schedule y adaptador en planning sin ciclos.
+- Corrección única: test en la frontera ISO (2026-12-31 y 2027-01-01 → 2026-W53); V10 índice `weekly_assignments(store_id, iso_year, week_number)`; Javadoc eliminado; nota en AGENTS.md sobre la carga de turnos futuros. Candidato final `d831de5d2476f4bf`.
+- Tests: 489 unit + 274 IT. Pendiente: rebase sobre #45 antes del merge.
+- Rebasado sobre develop `54f8796` (#45): overlap `AGENTS.md` (solo adiciones: 2 líneas, 0 borradas; conflicto resuelto conservando ambos lados); candidato `85c70c570061dcb7`; tests 502 unit + 278 IT (780 total).

@@ -4,9 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -15,7 +17,9 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import com.frcalderon.shiftplanner.schedule.application.service.ScheduleChangeGuard;
 import com.frcalderon.shiftplanner.schedule.domain.WeeklyHours;
+import com.frcalderon.shiftplanner.schedule.domain.exception.ScheduleConflictsWithShiftsException;
 import com.frcalderon.shiftplanner.schedule.domain.exception.StoreScheduleNotFoundException;
 import com.frcalderon.shiftplanner.schedule.domain.repository.StoreScheduleRepository;
 import com.frcalderon.shiftplanner.shared.domain.IsoWeek;
@@ -36,6 +40,9 @@ class WeekScheduleUseCasesTest {
 
 	@Mock
 	private WeekLockGuard weekLock;
+
+	@Mock
+	private ScheduleChangeGuard changeGuard;
 
 	private final UUID storeId = UUID.randomUUID();
 	private final IsoWeek week = new IsoWeek(2026, 43);
@@ -79,17 +86,32 @@ class WeekScheduleUseCasesTest {
 	void replaceSavesAndReturnsTheHours() {
 		storeExists();
 
-		var result = new ReplaceWeekScheduleUseCase(getStore, schedules, weekLock).replace(storeId, week, WeeklyHours.allClosed());
+		var result = new ReplaceWeekScheduleUseCase(getStore, schedules, weekLock, changeGuard).replace(storeId, week, WeeklyHours.allClosed());
 
 		assertThat(result).isEqualTo(WeeklyHours.allClosed());
-		verify(schedules).replace(storeId, week, WeeklyHours.allClosed());
+		var order = inOrder(weekLock, changeGuard, schedules);
+		order.verify(weekLock).ensureOpen(storeId, week);
+		order.verify(changeGuard).checkWeekOverride(storeId, week, WeeklyHours.allClosed());
+		order.verify(schedules).replace(storeId, week, WeeklyHours.allClosed());
+	}
+
+	@Test
+	void replaceWithConflictingShiftsIsRejectedWithoutWriting() {
+		storeExists();
+		doThrow(new ScheduleConflictsWithShiftsException(List.of(UUID.randomUUID()))).when(changeGuard)
+				.checkWeekOverride(storeId, week, WeeklyHours.allClosed());
+
+		assertThatThrownBy(() -> new ReplaceWeekScheduleUseCase(getStore, schedules, weekLock, changeGuard)
+				.replace(storeId, week, WeeklyHours.allClosed()))
+				.isInstanceOf(ScheduleConflictsWithShiftsException.class);
+		verifyNoInteractions(schedules);
 	}
 
 	@Test
 	void replaceThrowsWhenStoreIsMissing() {
 		storeMissing();
 
-		assertThatThrownBy(() -> new ReplaceWeekScheduleUseCase(getStore, schedules, weekLock).replace(storeId, week,
+		assertThatThrownBy(() -> new ReplaceWeekScheduleUseCase(getStore, schedules, weekLock, changeGuard).replace(storeId, week,
 				WeeklyHours.allClosed())).isInstanceOf(StoreNotFoundException.class);
 		verifyNoInteractions(schedules);
 	}
@@ -99,9 +121,9 @@ class WeekScheduleUseCasesTest {
 		storeExists();
 		doThrow(new WeekClosedException(storeId, week)).when(weekLock).ensureOpen(storeId, week);
 
-		assertThatThrownBy(() -> new ReplaceWeekScheduleUseCase(getStore, schedules, weekLock).replace(storeId, week,
+		assertThatThrownBy(() -> new ReplaceWeekScheduleUseCase(getStore, schedules, weekLock, changeGuard).replace(storeId, week,
 				WeeklyHours.allClosed())).isInstanceOf(WeekClosedException.class);
-		assertThatThrownBy(() -> new DeleteWeekScheduleUseCase(getStore, schedules, weekLock).delete(storeId, week))
+		assertThatThrownBy(() -> new DeleteWeekScheduleUseCase(getStore, schedules, weekLock, changeGuard).delete(storeId, week))
 				.isInstanceOf(WeekClosedException.class);
 		verifyNoInteractions(schedules);
 	}
@@ -109,27 +131,44 @@ class WeekScheduleUseCasesTest {
 	@Test
 	void deleteRemovesTheOverride() {
 		storeExists();
+		given(schedules.find(storeId, week)).willReturn(Optional.of(WeeklyHours.allClosed()));
 		given(schedules.delete(storeId, week)).willReturn(true);
 
-		new DeleteWeekScheduleUseCase(getStore, schedules, weekLock).delete(storeId, week);
+		new DeleteWeekScheduleUseCase(getStore, schedules, weekLock, changeGuard).delete(storeId, week);
 
-		verify(schedules).delete(storeId, week);
+		var order = inOrder(weekLock, changeGuard, schedules);
+		order.verify(weekLock).ensureOpen(storeId, week);
+		order.verify(changeGuard).checkOverrideRemoval(storeId, week);
+		order.verify(schedules).delete(storeId, week);
 	}
 
 	@Test
 	void deleteThrowsWhenThereIsNoOverride() {
 		storeExists();
-		given(schedules.delete(storeId, week)).willReturn(false);
+		given(schedules.find(storeId, week)).willReturn(Optional.empty());
 
-		assertThatThrownBy(() -> new DeleteWeekScheduleUseCase(getStore, schedules, weekLock).delete(storeId, week))
+		assertThatThrownBy(() -> new DeleteWeekScheduleUseCase(getStore, schedules, weekLock, changeGuard).delete(storeId, week))
 				.isInstanceOf(StoreScheduleNotFoundException.class);
+		verifyNoInteractions(changeGuard);
+	}
+
+	@Test
+	void deleteWithConflictingShiftsIsRejectedAndKeepsTheOverride() {
+		storeExists();
+		given(schedules.find(storeId, week)).willReturn(Optional.of(WeeklyHours.allClosed()));
+		doThrow(new ScheduleConflictsWithShiftsException(List.of(UUID.randomUUID()))).when(changeGuard)
+				.checkOverrideRemoval(storeId, week);
+
+		assertThatThrownBy(() -> new DeleteWeekScheduleUseCase(getStore, schedules, weekLock, changeGuard)
+				.delete(storeId, week)).isInstanceOf(ScheduleConflictsWithShiftsException.class);
+		verify(schedules, org.mockito.Mockito.never()).delete(storeId, week);
 	}
 
 	@Test
 	void deleteThrowsWhenStoreIsMissing() {
 		storeMissing();
 
-		assertThatThrownBy(() -> new DeleteWeekScheduleUseCase(getStore, schedules, weekLock).delete(storeId, week))
+		assertThatThrownBy(() -> new DeleteWeekScheduleUseCase(getStore, schedules, weekLock, changeGuard).delete(storeId, week))
 				.isInstanceOf(StoreNotFoundException.class);
 		verifyNoInteractions(schedules);
 	}
