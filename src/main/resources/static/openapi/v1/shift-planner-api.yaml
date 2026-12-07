@@ -20,6 +20,8 @@ tags:
     description: Hours balance of an employee (positive means the company owes hours to the employee)
   - name: Assignments
     description: Employees assigned to a store for an ISO week, with their contracted hours
+  - name: Shifts
+    description: Shifts of an assignment (a day of the week with a start and end time)
 security:
   - bearerAuth: []
 paths:
@@ -738,6 +740,154 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '500':
           $ref: '#/components/responses/InternalServerError'
+  /assignments/{assignmentId}/shifts:
+    parameters:
+      - $ref: '#/components/parameters/AssignmentIdPath'
+    get:
+      tags: [Shifts]
+      operationId: listAssignmentShifts
+      summary: List the shifts of an assignment
+      description: Not paginated. Ordered by day of the week, start time and then `id`.
+      responses:
+        '200':
+          description: Shifts of the assignment (possibly empty)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShiftList'
+              examples:
+                list:
+                  $ref: '#/components/examples/ShiftList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /shifts:
+    post:
+      tags: [Shifts]
+      operationId: createShift
+      summary: Create a shift in an assignment
+      description: >-
+        Times are `HH:mm` on a 15-minute grid and `endTime` must be after `startTime` (`InvalidTimeRange` is reported on
+        `endTime`). Several shifts on the same day are allowed. An unknown assignment is rejected with 404.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ShiftCreateRequest'
+            examples:
+              shift:
+                $ref: '#/components/examples/ShiftCreateRequest'
+      responses:
+        '201':
+          description: Shift created; its `version` starts at 0
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShiftResponse'
+              examples:
+                created:
+                  $ref: '#/components/examples/ShiftResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /shifts/{id}:
+    parameters:
+      - $ref: '#/components/parameters/ShiftId'
+    get:
+      tags: [Shifts]
+      operationId: getShift
+      summary: Get a shift
+      responses:
+        '200':
+          description: Shift
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShiftResponse'
+              examples:
+                shift:
+                  $ref: '#/components/examples/ShiftResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    put:
+      tags: [Shifts]
+      operationId: updateShift
+      summary: Replace the day and times of a shift
+      description: >-
+        Same validation as on creation. The assignment of a shift cannot change: delete and create the shift instead.
+        Requires `If-Match` with the `version` of the shift the client last read; a stale version is rejected with 412.
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ShiftUpdateRequest'
+            examples:
+              shift:
+                $ref: '#/components/examples/ShiftUpdateRequest'
+      responses:
+        '200':
+          description: Shift updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShiftResponse'
+              examples:
+                updated:
+                  $ref: '#/components/examples/ShiftResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '412':
+          $ref: '#/components/responses/PreconditionFailed'
+        '428':
+          $ref: '#/components/responses/PreconditionRequired'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    delete:
+      tags: [Shifts]
+      operationId: deleteShift
+      summary: Delete a shift
+      description: Requires `If-Match` with the `version` of the shift the client last read; same rules as `PUT`.
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '204':
+          description: Shift deleted
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '412':
+          $ref: '#/components/responses/PreconditionFailed'
+        '428':
+          $ref: '#/components/responses/PreconditionRequired'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
 components:
   parameters:
     IfMatch:
@@ -835,6 +985,24 @@ components:
         type: string
         format: uuid
         example: 0198f2e1-5d3b-7a42-b6c8-2f9e0a7d1c34
+    AssignmentIdPath:
+      name: assignmentId
+      in: path
+      required: true
+      description: Assignment identifier
+      schema:
+        type: string
+        format: uuid
+        example: 0198f2e1-5d3b-7a42-b6c8-2f9e0a7d1c34
+    ShiftId:
+      name: id
+      in: path
+      required: true
+      description: Shift identifier
+      schema:
+        type: string
+        format: uuid
+        example: 0198f2f3-8e4a-7b15-a3d9-6c0b1e2f7a85
   securitySchemes:
     bearerAuth:
       type: http
@@ -1472,6 +1640,102 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/AssignmentListItem'
+    ShiftCreateRequest:
+      type: object
+      required: [assignmentId, dayOfWeek, startTime, endTime]
+      properties:
+        assignmentId:
+          type: string
+          format: uuid
+          example: 0198f2e1-5d3b-7a42-b6c8-2f9e0a7d1c34
+        dayOfWeek:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 7
+          description: ISO day of the week (1 = Monday ... 7 = Sunday)
+          example: 1
+        startTime:
+          type: string
+          description: Start as `HH:mm` on a 15-minute grid
+          example: '09:00'
+        endTime:
+          type: string
+          description: End as `HH:mm` on a 15-minute grid, after `startTime` (latest `23:45`)
+          example: '14:00'
+    ShiftUpdateRequest:
+      type: object
+      required: [dayOfWeek, startTime, endTime]
+      properties:
+        dayOfWeek:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 7
+          description: ISO day of the week (1 = Monday ... 7 = Sunday)
+          example: 2
+        startTime:
+          type: string
+          description: Start as `HH:mm` on a 15-minute grid
+          example: '10:00'
+        endTime:
+          type: string
+          description: End as `HH:mm` on a 15-minute grid, after `startTime` (latest `23:45`)
+          example: '15:30'
+    ShiftResponse:
+      type: object
+      required: [id, assignmentId, dayOfWeek, startTime, endTime, version, createdAt, createdBy, updatedAt, updatedBy]
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 0198f2f3-8e4a-7b15-a3d9-6c0b1e2f7a85
+        assignmentId:
+          type: string
+          format: uuid
+          example: 0198f2e1-5d3b-7a42-b6c8-2f9e0a7d1c34
+        dayOfWeek:
+          type: integer
+          format: int32
+          example: 1
+        startTime:
+          type: string
+          example: '09:00'
+        endTime:
+          type: string
+          example: '14:00'
+        version:
+          type: integer
+          format: int64
+          readOnly: true
+          description: Send it in `If-Match` to update or delete the shift
+          example: 0
+        createdAt:
+          type: string
+          format: date-time
+          readOnly: true
+          example: '2026-10-22T09:15:30.123456Z'
+        createdBy:
+          type: string
+          readOnly: true
+          example: system
+        updatedAt:
+          type: string
+          format: date-time
+          readOnly: true
+          example: '2026-10-22T09:15:30.123456Z'
+        updatedBy:
+          type: string
+          readOnly: true
+          example: system
+    ShiftList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ShiftResponse'
   examples:
     StoreRequest:
       summary: Store data
@@ -1809,3 +2073,43 @@ components:
         instance: /api/v1/stores/0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70/weeks/2026/43/assignments
         code: EMPLOYEE_ALREADY_ASSIGNED
         employeeId: 0198f2d0-3a5c-7e21-8f64-1b7c9d2e4a53
+    ShiftCreateRequest:
+      summary: Monday morning shift
+      value:
+        assignmentId: 0198f2e1-5d3b-7a42-b6c8-2f9e0a7d1c34
+        dayOfWeek: 1
+        startTime: '09:00'
+        endTime: '14:00'
+    ShiftUpdateRequest:
+      summary: Move the shift to Tuesday
+      value:
+        dayOfWeek: 2
+        startTime: '10:00'
+        endTime: '15:30'
+    ShiftResponse:
+      summary: Monday morning shift
+      value:
+        id: 0198f2f3-8e4a-7b15-a3d9-6c0b1e2f7a85
+        assignmentId: 0198f2e1-5d3b-7a42-b6c8-2f9e0a7d1c34
+        dayOfWeek: 1
+        startTime: '09:00'
+        endTime: '14:00'
+        version: 0
+        createdAt: '2026-10-22T09:15:30.123456Z'
+        createdBy: system
+        updatedAt: '2026-10-22T09:15:30.123456Z'
+        updatedBy: system
+    ShiftList:
+      summary: Shifts of an assignment
+      value:
+        items:
+          - id: 0198f2f3-8e4a-7b15-a3d9-6c0b1e2f7a85
+            assignmentId: 0198f2e1-5d3b-7a42-b6c8-2f9e0a7d1c34
+            dayOfWeek: 1
+            startTime: '09:00'
+            endTime: '14:00'
+            version: 0
+            createdAt: '2026-10-22T09:15:30.123456Z'
+            createdBy: system
+            updatedAt: '2026-10-22T09:15:30.123456Z'
+            updatedBy: system
