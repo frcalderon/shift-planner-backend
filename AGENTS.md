@@ -146,6 +146,21 @@ com.frcalderon.shiftplanner
   `WeekLocks` y lanza `WeekClosedException` → 409 `WEEK_CLOSED`). Lo hacen `ShiftRules.check` (alta/edición de turno, primero de las reglas), `DeleteShiftUseCase`,
   `Create/Update/DeleteAssignmentUseCase` y `Replace/DeleteWeekScheduleUseCase`; orden de errores 400 → 404 → `WEEK_CLOSED` → reglas de turno → 412. `default-hours`
   no se bloquea; #17 debe usar `WeekLockGuard.closedWeeks` para ignorar semanas cerradas al buscar conflictos. `closedWeeks` carga las clausuras de los años pedidos y filtra en memoria: válido para semanas actuales y futuras, evitar rangos de años amplios.
+- Contexto `notification` (hoja del grafo: depende de `week` (solo `WeekClosedEvent`), `planning`, `employee` y `store`; nadie
+  depende de él; #45): al cerrar una semana envía un email en español (texto y HTML, todo el texto en
+  `application/service/WeeklyScheduleEmailBuilder`) a cada empleado del evento, también con diferencia 0, con turnos por día,
+  contratadas/planificadas/diferencia y saldo actual (leído tras el commit). `WeekClosedNotificationListener` es
+  `@Async @TransactionalEventListener(AFTER_COMMIT)`, relee los datos con los casos de uso de `store`/`planning`/`employee`, y
+  envía por empleado con 3 intentos en memoria (`RetryTemplate`, 1 s y 4 s); un fallo se aísla, nunca se propaga y solo se
+  registra con `employeeId`/`closureId` y el tipo de excepción (sin email ni nombre). Es best effort: si la JVM cae o el SMTP
+  falla las 3 veces el email se pierde (sin outbox ni reenvío; los emails en vuelo pueden perderse al apagar la app). Con el SMTP caído el listener tarda hasta
+  ~3 × timeouts por empleado en un solo hilo virtual (best effort; un circuit breaker podría venir después). Puerto `notification/domain/EmailSender`; `SmtpEmailSender`
+  (`JavaMailSender`, multipart UTF-8, timeouts SMTP de 5 s) si `app.mail.enabled=true`, `NoOpEmailSender` en otro caso (defecto:
+  la app arranca sin configuración de mail). Variables: `APP_MAIL_ENABLED`, `APP_MAIL_FROM` (obligatoria si enabled) y
+  `SPRING_MAIL_HOST/PORT/USERNAME/PASSWORD`; en producción exigir STARTTLS (`spring.mail.properties.mail.smtp.starttls.enable`).
+  `management.health.mail.enabled=false` para que un SMTP caído no ponga la salud en DOWN. En `dev` está activado contra Mailpit
+  (`docker-compose.yml`, solo loopback; SMTP 1025, UI `http://localhost:8025`). Tests: `WeekClosureEmailIT` usa GreenMail
+  (`greenmail-junit5`, versión fijada en `pom.xml`) y awaitility.
 - Seguridad (#27): resource server OAuth2 sin estado (`shared/infrastructure/config/SecurityConfig`, `@EnableMethodSecurity`).
   Todo exige `Authorization: Bearer` salvo `/actuator/health/**` y, solo con `springdoc.swagger-ui.enabled=true`,
   Swagger y `/openapi/**`; cualquier ruta nueva queda protegida por defecto. Los JWT de Keycloak se validan en local
