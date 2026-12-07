@@ -10,6 +10,8 @@ tags:
     description: Stores
   - name: Employees
     description: Employees
+  - name: Default hours
+    description: Default weekly opening hours of a store
 paths:
   /stores:
     get:
@@ -283,6 +285,65 @@ paths:
           $ref: '#/components/responses/PreconditionRequired'
         '500':
           $ref: '#/components/responses/InternalServerError'
+  /stores/{storeId}/default-hours:
+    parameters:
+      - $ref: '#/components/parameters/StoreIdPath'
+    get:
+      tags: [Default hours]
+      operationId: getDefaultHours
+      summary: Get the default weekly opening hours of a store
+      description: >-
+        Always returns the 7 days, Monday to Sunday. A store without configuration has all 7 days closed.
+      responses:
+        '200':
+          description: Default weekly hours
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WeeklyHours'
+              examples:
+                hours:
+                  $ref: '#/components/examples/WeeklyHours'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    put:
+      tags: [Default hours]
+      operationId: replaceDefaultHours
+      summary: Replace the default weekly opening hours of a store
+      description: >-
+        Replaces the 7 days at once (last write wins, no `If-Match`). The days may come in any order but must be
+        exactly 7 different ones (`dayOfWeek` 1 = Monday ... 7 = Sunday). An open day (`closed: false`) needs `opensAt` and
+        `closesAt` as `HH:mm` on a 15-minute grid with `opensAt` before `closesAt` (latest closing time is `23:45`);
+        a closed day (`closed: true`) must not carry hours. The response lists the days from Monday to Sunday.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WeeklyHours'
+            examples:
+              hours:
+                $ref: '#/components/examples/WeeklyHours'
+      responses:
+        '200':
+          description: Default weekly hours replaced
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WeeklyHours'
+              examples:
+                hours:
+                  $ref: '#/components/examples/WeeklyHours'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
 components:
   parameters:
     IfMatch:
@@ -335,6 +396,15 @@ components:
         minimum: 1
         maximum: 100
         default: 20
+    StoreIdPath:
+      name: storeId
+      in: path
+      required: true
+      description: Store identifier
+      schema:
+        type: string
+        format: uuid
+        example: 0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
   responses:
     BadRequest:
       description: >-
@@ -653,6 +723,40 @@ components:
         message:
           type: string
           description: Human-readable English text; do not use it for logic (use `code`)
+    DayHours:
+      type: object
+      required: [dayOfWeek, closed]
+      properties:
+        dayOfWeek:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 7
+          description: ISO day of the week (1 = Monday ... 7 = Sunday)
+          example: 1
+        closed:
+          type: boolean
+          description: When true the store is closed that day and `opensAt`/`closesAt` must be absent or null
+          example: false
+        opensAt:
+          type: string
+          nullable: true
+          description: Opening time as `HH:mm` on a 15-minute grid; required when `closed` is false
+          example: '09:00'
+        closesAt:
+          type: string
+          nullable: true
+          description: Closing time as `HH:mm` on a 15-minute grid, after `opensAt` (latest `23:45`); required when `closed` is false
+          example: '21:00'
+    WeeklyHours:
+      type: object
+      required: [days]
+      properties:
+        days:
+          type: array
+          description: Exactly 7 different days; responses list them from Monday to Sunday
+          items:
+            $ref: '#/components/schemas/DayHours'
   examples:
     StoreRequest:
       summary: Store data
@@ -851,3 +955,14 @@ components:
         status: 500
         detail: An unexpected error occurred.
         instance: /api/v1/stores
+    WeeklyHours:
+      summary: Open Monday to Saturday, closed on Sunday
+      value:
+        days:
+          - {dayOfWeek: 1, closed: false, opensAt: '09:00', closesAt: '21:00'}
+          - {dayOfWeek: 2, closed: false, opensAt: '09:00', closesAt: '21:00'}
+          - {dayOfWeek: 3, closed: false, opensAt: '09:00', closesAt: '21:00'}
+          - {dayOfWeek: 4, closed: false, opensAt: '09:00', closesAt: '21:00'}
+          - {dayOfWeek: 5, closed: false, opensAt: '09:00', closesAt: '21:00'}
+          - {dayOfWeek: 6, closed: false, opensAt: '10:00', closesAt: '14:30'}
+          - {dayOfWeek: 7, closed: true, opensAt: null, closesAt: null}

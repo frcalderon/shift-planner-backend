@@ -102,6 +102,12 @@ com.frcalderon.shiftplanner
   comparar versiones: `@Version` lo decide (`merge` compara la versión y `UPDATE/DELETE ... where id and version`
   cubre las carreras). Una versión obsoleta lanza `OptimisticLockingFailureException`, que el handler del contexto
   traduce a 412. Patrón a copiar en los demás recursos editables.
+- Contexto `schedule` (horarios de tienda): depende de `store` solo a través de `GetStoreUseCase` (comprueba que la
+  tienda existe); `store` no conoce `schedule`. Las tablas de `schedule` referencian `stores(id)` con
+  `on delete cascade`, así que borrar una tienda borra sus horarios sin acoplar contextos (los ITs limpian con
+  `truncate table stores cascade`). Los horarios se reemplazan completos (7 días) con upsert nativo ordenado, sin
+  `If-Match` (gana el último). Horas `HH:mm` ↔ `LocalTime` en el mapper REST, rejilla de 15 min y `opensAt < closesAt` en
+  el dominio (`DayHours`).
 - Mensajes de error siempre en inglés, sin depender de `Accept-Language` ni del locale de la JVM
   (`spring.web.locale-resolver: fixed` + `spring.web.locale: en`); el frontend traduce a partir de `code`.
 - Persistencia JPA: el puerto expone un único `save`; el adapter mapea el dominio completo (auditoría con `version`)
