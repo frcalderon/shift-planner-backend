@@ -19,6 +19,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import com.frcalderon.shiftplanner.IntegrationTest;
 import com.frcalderon.shiftplanner.planning.domain.Shift;
 import com.frcalderon.shiftplanner.planning.domain.exception.AssignmentNotFoundException;
+import com.frcalderon.shiftplanner.shared.domain.IsoWeek;
 
 @IntegrationTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class ShiftJpaAdapterIT {
@@ -111,6 +112,30 @@ class ShiftJpaAdapterIT {
 		assertThat(both.subList(first ? 0 : 1, first ? 3 : 4)).containsExactlyElementsOf(mine);
 		assertThat(adapter.findByAssignmentIds(List.of())).isEmpty();
 		assertThat(adapter.findByAssignmentIds(List.of(UUID.randomUUID()))).isEmpty();
+	}
+
+	@Test
+	void findByEmployeeAndWeekCrossesStoresAndOrdersByDayStartAndId() {
+		var employeeId = jdbc.queryForObject("select employee_id from weekly_assignments where id = ?", UUID.class,
+				assignmentId);
+		var otherStore = UUID.randomUUID();
+		jdbc.update("insert into stores (id, name, created_by, updated_by) values (?, 'Other', 'test', 'test')",
+				otherStore);
+		var otherStoreAssignment = insertAssignment(otherStore, employeeId, 43);
+		var otherEmployee = UUID.randomUUID();
+		jdbc.update("""
+				insert into employees (id, name, email, default_contracted_hours, created_by, updated_by)
+				values (?, 'Bea', 'bea@example.com', 40, 'test', 'test')""", otherEmployee);
+		var strangerAssignment = insertAssignment(otherStore, otherEmployee, 43);
+		var tuesday = adapter.save(shift(assignmentId, DayOfWeek.TUESDAY, 9, 13));
+		var mondayLate = adapter.save(shift(otherStoreAssignment, DayOfWeek.MONDAY, 15, 19));
+		var mondayEarly = adapter.save(shift(assignmentId, DayOfWeek.MONDAY, 9, 13));
+		adapter.save(shift(otherAssignmentId, DayOfWeek.MONDAY, 9, 13));
+		adapter.save(shift(strangerAssignment, DayOfWeek.MONDAY, 9, 13));
+
+		assertThat(adapter.findByEmployeeAndWeek(employeeId, new IsoWeek(2026, 43)))
+				.containsExactly(mondayEarly, mondayLate, tuesday);
+		assertThat(adapter.findByEmployeeAndWeek(employeeId, new IsoWeek(2026, 45))).isEmpty();
 	}
 
 	@Test

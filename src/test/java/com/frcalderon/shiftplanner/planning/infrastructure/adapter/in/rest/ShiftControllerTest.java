@@ -36,6 +36,7 @@ import com.frcalderon.shiftplanner.planning.domain.Shift;
 import com.frcalderon.shiftplanner.planning.domain.exception.AssignmentNotFoundException;
 import com.frcalderon.shiftplanner.planning.domain.exception.InvalidShiftException;
 import com.frcalderon.shiftplanner.planning.domain.exception.ShiftNotFoundException;
+import com.frcalderon.shiftplanner.planning.domain.exception.ShiftOverlapException;
 import com.frcalderon.shiftplanner.shared.domain.Audit;
 import com.frcalderon.shiftplanner.shared.infrastructure.config.SecurityConfig;
 
@@ -156,6 +157,30 @@ class ShiftControllerTest {
 		given(createShift.create(any(), any(), any(), any())).willThrow(new AssignmentNotFoundException(assignmentId));
 
 		assertThat(post(body(assignmentId, 1, "09:00", "18:00"))).hasStatus(404).hasContentType(PROBLEM_JSON);
+	}
+
+	@Test
+	void postWithAnOverlapReturns409WithTheConflictingShiftId() {
+		var conflicting = UUID.randomUUID();
+		given(createShift.create(any(), any(), any(), any())).willThrow(new ShiftOverlapException(conflicting));
+
+		var result = post(body(assignmentId, 1, "09:00", "18:00"));
+
+		assertThat(result).hasStatus(409).hasContentType(PROBLEM_JSON);
+		assertThat(result).bodyJson().extractingPath("$.code").isEqualTo("SHIFT_OVERLAP");
+		assertThat(result).bodyJson().extractingPath("$.conflictingShiftId").isEqualTo(conflicting.toString());
+	}
+
+	@Test
+	void putWithAnOverlapReturns409() {
+		var conflicting = UUID.randomUUID();
+		given(updateShift.update(any(), anyLong(), any(), any(), any())).willThrow(new ShiftOverlapException(conflicting));
+
+		var result = put("0", "{\"dayOfWeek\":2,\"startTime\":\"10:00\",\"endTime\":\"15:30\"}");
+
+		assertThat(result).hasStatus(409).hasContentType(PROBLEM_JSON);
+		assertThat(result).bodyJson().extractingPath("$.code").isEqualTo("SHIFT_OVERLAP");
+		assertThat(result).bodyJson().extractingPath("$.conflictingShiftId").isEqualTo(conflicting.toString());
 	}
 
 	@Test

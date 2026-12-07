@@ -33,6 +33,10 @@ public record Shift(UUID id, UUID assignmentId, DayOfWeek day, LocalTime startTi
 		}
 	}
 
+	public boolean overlaps(Shift other) {
+		return day == other.day && startTime.isBefore(other.endTime) && other.startTime.isBefore(endTime);
+	}
+
 	public long durationMinutes() {
 		return Duration.between(startTime, endTime).toMinutes();
 	}

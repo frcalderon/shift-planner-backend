@@ -773,7 +773,8 @@ paths:
       summary: Create a shift in an assignment
       description: >-
         Times are `HH:mm` on a 15-minute grid and `endTime` must be after `startTime` (`InvalidTimeRange` is reported on
-        `endTime`). Several shifts on the same day are allowed. An unknown assignment is rejected with 404.
+        `endTime`). Several shifts on the same day are allowed as long as they do not overlap (409 `SHIFT_OVERLAP`, checked across
+        all the stores of the employee for that ISO week). An unknown assignment is rejected with 404.
       requestBody:
         required: true
         content:
@@ -799,6 +800,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/ShiftOverlap'
         '500':
           $ref: '#/components/responses/InternalServerError'
   /shifts/{id}:
@@ -832,7 +835,8 @@ paths:
       summary: Replace the day and times of a shift
       description: >-
         Same validation as on creation. The assignment of a shift cannot change: delete and create the shift instead.
-        Requires `If-Match` with the `version` of the shift the client last read; a stale version is rejected with 412.
+        Requires `If-Match` with the `version` of the shift the client last read; a stale version is rejected with 412. The shift itself is excluded from the overlap check (409 `SHIFT_OVERLAP`). Business rules are checked before the
+        version, so a stale `If-Match` whose new times also overlap returns 409, not 412.
       parameters:
         - $ref: '#/components/parameters/IfMatch'
       requestBody:
@@ -860,6 +864,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/ShiftOverlap'
         '412':
           $ref: '#/components/responses/PreconditionFailed'
         '428':
@@ -1150,6 +1156,24 @@ components:
           examples:
             alreadyAssigned:
               $ref: '#/components/examples/EmployeeAlreadyAssignedProblem'
+    ShiftOverlap:
+      description: >-
+        The shift overlaps another shift of the same employee on the same day and ISO week, in any store (intervals are
+        half-open: `10:00-14:00` and `14:00-18:00` do not overlap); `code` is `SHIFT_OVERLAP` and the member
+        `conflictingShiftId` carries the first conflicting shift
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/BusinessProblemDetail'
+          examples:
+            overlap:
+              $ref: '#/components/examples/ShiftOverlapProblem'
+        application/json:
+          schema:
+            $ref: '#/components/schemas/BusinessProblemDetail'
+          examples:
+            overlap:
+              $ref: '#/components/examples/ShiftOverlapProblem'
     Unauthorized:
       description: >-
         Missing, malformed, expired or otherwise invalid bearer token (wrong issuer or audience). The body never
@@ -1461,7 +1485,7 @@ components:
               pattern: '^[A-Z][A-Z0-9_]*$'
               description: |
                 Stable UPPER_SNAKE_CASE code of the violated business rule (for example `SHIFT_OVERLAP`).
-                Each rule may add extra members at the root of the body (for example `conflictingShiftIds`);
+                Each rule may add extra members at the root of the body (for example `conflictingShiftId`);
                 they are documented per operation.
     FieldError:
       type: object
@@ -2014,11 +2038,20 @@ components:
         type: about:blank
         title: Conflict
         status: 409
-        detail: The shift overlaps another shift of the employee
+        detail: The store has weekly assignments and cannot be deleted
+        instance: /api/v1/stores/0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
+        code: STORE_HAS_ASSIGNMENTS
+        id: 0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
+    ShiftOverlapProblem:
+      summary: Shift overlaps another shift of the employee
+      value:
+        type: about:blank
+        title: Conflict
+        status: 409
+        detail: The shift overlaps another shift of the same employee that day
         instance: /api/v1/shifts
         code: SHIFT_OVERLAP
-        conflictingShiftIds:
-          - 0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
+        conflictingShiftId: 0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
     UnauthorizedProblem:
       summary: Missing or invalid token
       value:

@@ -67,6 +67,11 @@ class WeeklyAssignmentJpaAdapter implements WeeklyAssignmentRepository {
 	}
 
 	@Override
+	public void lockByEmployeeAndWeek(UUID employeeId, IsoWeek week) {
+		repository.lockByEmployeeAndWeek(employeeId, week.year(), (short) week.week());
+	}
+
+	@Override
 	public void delete(WeeklyAssignment assignment) {
 		repository.delete(mapper.toEntity(assignment));
 		repository.flush();

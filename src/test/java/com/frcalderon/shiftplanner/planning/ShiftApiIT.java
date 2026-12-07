@@ -121,6 +121,59 @@ class ShiftApiIT {
 	}
 
 	@Test
+	void overlappingShiftsAreRejectedWithTheConflictingId() {
+		var first = id(post(assignmentId, 1, "10:00", "14:00").expectStatus().isCreated().expectBody()
+				.returnResult().getResponseBodyContent());
+
+		post(assignmentId, 1, "13:00", "17:00").expectStatus().isEqualTo(409)
+				.expectHeader().contentTypeCompatibleWith(PROBLEM_JSON).expectBody()
+				.jsonPath("$.code").isEqualTo("SHIFT_OVERLAP")
+				.jsonPath("$.conflictingShiftId").isEqualTo(first);
+		post(assignmentId, 1, "11:00", "12:00").expectStatus().isEqualTo(409);
+		post(assignmentId, 1, "08:00", "20:00").expectStatus().isEqualTo(409);
+		post(assignmentId, 1, "14:00", "18:00").expectStatus().isCreated();
+		post(assignmentId, 1, "06:00", "10:00").expectStatus().isCreated();
+		post(assignmentId, 2, "10:00", "14:00").expectStatus().isCreated();
+		assertThat(jdbc.queryForObject("select count(*) from shifts", Integer.class)).isEqualTo(4);
+	}
+
+	@Test
+	void overlapIsDetectedAcrossStoresOfTheSameEmployeeAndWeekOnly() {
+		var otherStore = id(client.post().uri("/api/v1/stores").contentType(MediaType.APPLICATION_JSON)
+				.body("{\"name\":\"Norte\"}").exchange().expectStatus().isCreated().expectBody()
+				.returnResult().getResponseBodyContent());
+		var elsewhere = id(client.post().uri("/api/v1/stores/" + otherStore + "/weeks/2026/43/assignments")
+				.contentType(MediaType.APPLICATION_JSON).body("{\"employeeId\":\"" + employeeId + "\"}")
+				.exchange().expectStatus().isCreated().expectBody().returnResult().getResponseBodyContent());
+		var nextWeek = createAssignment(employeeId, 44);
+		var otherEmployee = createAssignment(createEmployee("Bea", "bea@example.com"), 43);
+		var inCentro = id(post(assignmentId, 3, "09:00", "13:00").expectStatus().isCreated().expectBody()
+				.returnResult().getResponseBodyContent());
+
+		post(elsewhere, 3, "12:00", "16:00").expectStatus().isEqualTo(409).expectBody()
+				.jsonPath("$.code").isEqualTo("SHIFT_OVERLAP")
+				.jsonPath("$.conflictingShiftId").isEqualTo(inCentro);
+		post(elsewhere, 3, "13:00", "16:00").expectStatus().isCreated();
+		post(nextWeek, 3, "09:00", "13:00").expectStatus().isCreated();
+		post(otherEmployee, 3, "09:00", "13:00").expectStatus().isCreated();
+	}
+
+	@Test
+	void updateDoesNotConflictWithItselfButDoesWithOthers() {
+		var id = id(post(assignmentId, 1, "10:00", "14:00").expectStatus().isCreated().expectBody()
+				.returnResult().getResponseBodyContent());
+		var other = id(post(assignmentId, 1, "16:00", "18:00").expectStatus().isCreated().expectBody()
+				.returnResult().getResponseBodyContent());
+
+		put(id, "0", 1, "11:00", "15:00").expectStatus().isOk().expectBody().jsonPath("$.version").isEqualTo(1);
+		put(id, "1", 1, "15:00", "17:00").expectStatus().isEqualTo(409).expectBody()
+				.jsonPath("$.code").isEqualTo("SHIFT_OVERLAP")
+				.jsonPath("$.conflictingShiftId").isEqualTo(other);
+		put(id, "1", 1, "14:00", "16:00").expectStatus().isOk();
+		client.get().uri("/api/v1/shifts/" + id).exchange().expectBody().jsonPath("$.startTime").isEqualTo("14:00");
+	}
+
+	@Test
 	void validationErrorsReturn400WithFieldAndCode() {
 		post(assignmentId, 1, "18:00", "09:00").expectStatus().isBadRequest()
 				.expectHeader().contentTypeCompatibleWith(PROBLEM_JSON).expectBody()
