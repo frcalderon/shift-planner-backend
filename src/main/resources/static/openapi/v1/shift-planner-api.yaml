@@ -20,6 +20,8 @@ tags:
     description: Hours balance of an employee (positive means the company owes hours to the employee)
   - name: Assignments
     description: Employees assigned to a store for an ISO week, with their contracted hours
+security:
+  - bearerAuth: []
 paths:
   /stores:
     get:
@@ -41,6 +43,8 @@ paths:
                   $ref: '#/components/examples/StorePage'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '500':
           $ref: '#/components/responses/InternalServerError'
     post:
@@ -68,6 +72,8 @@ paths:
                   $ref: '#/components/examples/CreatedStoreResponse'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '500':
           $ref: '#/components/responses/InternalServerError'
   /stores/{id}:
@@ -91,6 +97,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '404':
           $ref: '#/components/responses/NotFound'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '500':
           $ref: '#/components/responses/InternalServerError'
     put:
@@ -130,6 +138,8 @@ paths:
           $ref: '#/components/responses/PreconditionFailed'
         '428':
           $ref: '#/components/responses/PreconditionRequired'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '500':
           $ref: '#/components/responses/InternalServerError'
     delete:
@@ -154,6 +164,8 @@ paths:
           $ref: '#/components/responses/PreconditionFailed'
         '428':
           $ref: '#/components/responses/PreconditionRequired'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '500':
           $ref: '#/components/responses/InternalServerError'
   /employees:
@@ -176,6 +188,8 @@ paths:
                   $ref: '#/components/examples/EmployeePage'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '500':
           $ref: '#/components/responses/InternalServerError'
     post:
@@ -208,6 +222,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '409':
           $ref: '#/components/responses/EmployeeEmailTaken'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '500':
           $ref: '#/components/responses/InternalServerError'
   /employees/{id}:
@@ -231,6 +247,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '404':
           $ref: '#/components/responses/NotFound'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '500':
           $ref: '#/components/responses/InternalServerError'
     put:
@@ -273,6 +291,8 @@ paths:
           $ref: '#/components/responses/PreconditionFailed'
         '428':
           $ref: '#/components/responses/PreconditionRequired'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '500':
           $ref: '#/components/responses/InternalServerError'
     delete:
@@ -298,6 +318,8 @@ paths:
           $ref: '#/components/responses/PreconditionFailed'
         '428':
           $ref: '#/components/responses/PreconditionRequired'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '500':
           $ref: '#/components/responses/InternalServerError'
   /stores/{storeId}/default-hours:
@@ -323,6 +345,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '404':
           $ref: '#/components/responses/NotFound'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '500':
           $ref: '#/components/responses/InternalServerError'
     put:
@@ -357,6 +381,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '404':
           $ref: '#/components/responses/NotFound'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '500':
           $ref: '#/components/responses/InternalServerError'
   /stores/{storeId}/schedules/{year}/{week}:
@@ -384,6 +410,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '404':
           $ref: '#/components/responses/NotFound'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '500':
           $ref: '#/components/responses/InternalServerError'
     put:
@@ -416,6 +444,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '404':
           $ref: '#/components/responses/NotFound'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '500':
           $ref: '#/components/responses/InternalServerError'
     delete:
@@ -431,6 +461,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '404':
           $ref: '#/components/responses/NotFound'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '500':
           $ref: '#/components/responses/InternalServerError'
   /stores/{storeId}/weeks/{year}/{week}/effective-schedule:
@@ -459,6 +491,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '404':
           $ref: '#/components/responses/NotFound'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '500':
           $ref: '#/components/responses/InternalServerError'
   /employees/{employeeId}/balance/adjustments:
@@ -504,6 +538,8 @@ paths:
                 $ref: '#/components/schemas/ValidationProblemDetail'
         '404':
           $ref: '#/components/responses/NotFound'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '500':
           $ref: '#/components/responses/InternalServerError'
   /stores/{storeId}/weeks/{year}/{week}/assignments:
@@ -532,6 +568,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '404':
           $ref: '#/components/responses/NotFound'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '500':
           $ref: '#/components/responses/InternalServerError'
     post:
@@ -567,6 +605,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/EmployeeAlreadyAssigned'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '500':
           $ref: '#/components/responses/InternalServerError'
   /assignments/{id}:
@@ -608,6 +648,8 @@ paths:
           $ref: '#/components/responses/PreconditionFailed'
         '428':
           $ref: '#/components/responses/PreconditionRequired'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '500':
           $ref: '#/components/responses/InternalServerError'
     delete:
@@ -630,6 +672,8 @@ paths:
           $ref: '#/components/responses/PreconditionFailed'
         '428':
           $ref: '#/components/responses/PreconditionRequired'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '500':
           $ref: '#/components/responses/InternalServerError'
   /employees/{employeeId}/balance/movements:
@@ -690,6 +734,8 @@ paths:
                 $ref: '#/components/schemas/ValidationProblemDetail'
         '404':
           $ref: '#/components/responses/NotFound'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '500':
           $ref: '#/components/responses/InternalServerError'
 components:
@@ -789,6 +835,13 @@ components:
         type: string
         format: uuid
         example: 0198f2e1-5d3b-7a42-b6c8-2f9e0a7d1c34
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: >-
+        Access token issued by Keycloak (realm `shift-planner`) for the audience `shift-planner-api`.
   responses:
     BadRequest:
       description: >-
@@ -900,6 +953,22 @@ components:
           examples:
             alreadyAssigned:
               $ref: '#/components/examples/EmployeeAlreadyAssignedProblem'
+    Unauthorized:
+      description: >-
+        Missing, malformed, expired or otherwise invalid bearer token (wrong issuer or audience). The body never
+        says why the token was rejected.
+      headers:
+        WWW-Authenticate:
+          schema:
+            type: string
+            example: Bearer
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+          examples:
+            unauthorized:
+              $ref: '#/components/examples/UnauthorizedProblem'
     InternalServerError:
       description: Unexpected error; the body never includes internal details
       content:
@@ -1641,6 +1710,14 @@ components:
         code: SHIFT_OVERLAP
         conflictingShiftIds:
           - 0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
+    UnauthorizedProblem:
+      summary: Missing or invalid token
+      value:
+        type: about:blank
+        title: Unauthorized
+        status: 401
+        detail: Authentication is required to access this resource.
+        instance: /api/v1/stores
     InternalServerErrorProblem:
       summary: Unexpected error
       value:

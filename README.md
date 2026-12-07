@@ -86,7 +86,7 @@ backend to list managers; its secret is a deployment secret (`KEYCLOAK_ADMIN_CLI
 Do not import the dev realm file in production: it contains dev users, known passwords, a public client with direct
 access grants (`shift-planner-cli`) and a fixed client secret. Set the realm up in Keycloak instead:
 
-1. Create the realm `shift-planner` and the realm roles `ADMIN` and `MANAGER`.
+1. Create the realm `shift-planner` and the realm roles `ADMIN` and `MANAGER` (exactly these names, upper case: the backend ignores any other spelling).
 2. Create a client scope `shift-planner-api` with an *Audience* mapper (included custom audience
    `shift-planner-api`, add to access token) and make it a default scope of the clients below.
 3. Create the public client `shift-planner-web`: standard flow only, PKCE method `S256`, the real redirect URIs,
@@ -101,6 +101,28 @@ access grants (`shift-planner-cli`) and a fixed client secret. Set the realm up 
 6. Create the first user, set a real password and assign the realm role `ADMIN`. Managers are users with the
    realm role `MANAGER`. Do not create `shift-planner-cli`, `admin` or `manager` dev users.
 7. Keep access token lifespans short (5-15 minutes); disabling a user takes effect when its token expires.
+
+### Protecting the API
+
+The backend is an OAuth2 resource server: every endpoint requires `Authorization: Bearer <access token>` issued by
+Keycloak, except `/actuator/health/**` and, only when Swagger UI is enabled (`dev`/`test`), Swagger UI and the spec
+(`/openapi/**`). Tokens are validated locally (signature with the cached JWKS, expiry, `iss` and `aud`
+`shift-planner-api`); there is no call to Keycloak per request, and the app starts even if Keycloak is down.
+Missing, malformed, expired, wrongly signed, wrong-issuer or wrong-audience tokens get `401` `problem+json`.
+Only the realm roles `ADMIN` and `MANAGER` (exact, case-sensitive names: `admin` is ignored) become authorities (`ROLE_ADMIN`, `ROLE_MANAGER`); the role matrix is
+enforced in a later change. `createdBy`/`updatedBy` hold the token's `preferred_username` (`system` when there is
+no authenticated user).
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `KEYCLOAK_ISSUER_URI` | `http://localhost:8180/realms/shift-planner` | Expected `iss`; also used for discovery |
+| `KEYCLOAK_JWK_SET_URI` | empty | Fetch keys from here instead of discovery (internal URL when the public issuer is not reachable from the backend); `iss` is still checked against `KEYCLOAK_ISSUER_URI` |
+
+If Keycloak (or the JWKS) cannot be reached when a token has to be validated, the request fails with `500` and no detail (the keys are cached after the first successful fetch). Requests without a token still get `401` and health stays public.
+
+Using the API by hand: get a token as above and send `-H "Authorization: Bearer $TOKEN"`; in Swagger UI press
+*Authorize* and paste the token. The frontend must use Authorization Code + PKCE against `shift-planner-web` and
+send the access token; browser CORS preflights (`OPTIONS`) need no token.
 
 ## API
 
@@ -156,7 +178,7 @@ Two kinds of stable codes, which are different things:
  "instance":"/api/v1/stores"}
 ```
 
-Errors raised outside Spring MVC (servlet filters) are not covered and still go through Boot's `/error`.
+`401` and `403` produced by the security filter chain use the same format (`401` carries `WWW-Authenticate: Bearer`). Other errors raised outside Spring MVC (servlet filters) are not covered and still go through Boot's `/error`.
 
 ## Architecture
 

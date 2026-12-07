@@ -234,12 +234,12 @@ Creating, editing or deleting Keycloak users from the backend.
   - `GlobalExceptionHandlerTest` (`AuthorizationDeniedException` → 403, `AuthenticationException` → 401)
   - `StoreControllerTest`, `EmployeeControllerTest` con `jwt()` + caso sin token → 401
   - `KeycloakAuthIT` (token real de Keycloak → 200 en un endpoint protegido)
-- [ ] Dependencias y config del resource server (issuer, jwk, audiencia)
-- [ ] Cadena, converter, rutas públicas, CORS integrado
-- [ ] 401/403 problem+json y handlers globales; method security activo
-- [ ] `AuditorAware` + `CurrentUserProvider`
-- [ ] Spec con bearer
-- [ ] `TestTokens`, ITs/slices actualizados, IT E2E
+- [x] Dependencias y config del resource server (issuer, jwk, audiencia)
+- [x] Cadena, converter, rutas públicas, CORS integrado
+- [x] 401/403 problem+json y handlers globales; method security activo
+- [x] `AuditorAware` + `CurrentUserProvider`
+- [x] Spec con bearer
+- [x] `TestTokens`, ITs/slices actualizados, IT E2E
 - Criterio de hecho: ningún endpoint de negocio accesible sin token, 401/403 siempre problem+json, suite verde, PR
   `Closes #27` con commit `feat(security): ...`.
 
@@ -323,3 +323,10 @@ Ninguno. Resueltos el 2026-12-07: listado de managers vía Admin API (#29) y #26
 - Corrección única: README con la creación del scope `kc-admin-api`, timeout de arranque de 3 min y raíz del proyecto robusta en el contenedor de test, Keycloak en `127.0.0.1:8180`. Verificada por el orquestador. Candidato final `9cc2748458adc826`.
 - Tests: 294 unit + IT en verde (`./mvnw verify`).
 - Rebasado sobre develop `ed45e8a`; tests 276 unit + 122 IT (incl. KeycloakRealmIT 6/6).
+- 2026-12-07 — Fase 2 (#27) implementada en `feature/GH-27-protect-api`: resource server, converter, 401/403 problem+json, `CurrentUserProvider`, `TestTokens`/`LocalJwks`, `SecurityIT`, `KeycloakAuthIT`; `./mvnw clean verify` verde. Sin commit. Desviaciones: clave de test `test-jwt-signing-key.pem` (no `-private`), JWKS local por `jwk-set-uri` en vez de `public-key-location` (Boot elige el decoder de `issuer-uri` si coexisten), entry point propio (sin `BearerTokenAuthenticationEntryPoint`).
+- 2026-12-07 — Fase 2: review #27 (opus, high) approved-with-notes; corrección acotada aplicada (spec `Unauthorized` solo problem+json, roles sensibles a mayúsculas y comportamiento con Keycloak caído documentados, `IdentityProviderUnreachableIT`, `SecurityIT` con `nbf` futuro y HS256 con la clave pública). Rebasada sobre develop be23e35 (planning #13, balance #23/#24, #50): conflictos solo en spec y AGENTS.md (se conservan ambos lados), ITs/slices nuevos autenticados. `./mvnw clean verify` verde (368 unit + 189 IT).
+
+## Recibo de revisión — fase 2 (#27)
+- Candidato `c110481b8ace6cce` (base `72e71dd`), revisión opus riesgo high: approved-with-notes, sin bloqueantes (issuer+audience+exp validados en prod, alg none/HS rechazados, sin permitAll accidental, CORS en 401).
+- Corrección única: spec `Unauthorized` solo problem+json; roles sensibles a mayúsculas y Keycloak caído (500 sin detalle) documentados; `IdentityProviderUnreachableIT`; `SecurityIT` con `nbf` futuro y HS256.
+- Rebasado sobre develop `be23e35` (#13, #23, #24, #50) con ITs/slices nuevos autenticados; candidato final `59a3dd3cb6a8fbf3`; 368 unit + 189 IT.

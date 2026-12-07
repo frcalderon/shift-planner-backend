@@ -23,6 +23,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.client.RestTestClient;
 
 import com.frcalderon.shiftplanner.IntegrationTest;
+import com.frcalderon.shiftplanner.TestTokens;
 import com.frcalderon.shiftplanner.balance.application.usecase.ApplyBalanceMovementUseCase;
 import com.frcalderon.shiftplanner.balance.domain.BalanceMovement;
 import com.frcalderon.shiftplanner.balance.domain.BalanceMovementType;
@@ -37,10 +38,18 @@ class EmployeeApiIT {
 	private RestTestClient client;
 
 	@Autowired
+	private TestTokens tokens;
+
+	@Autowired
 	private JdbcTemplate jdbc;
 
 	@Autowired
 	private ApplyBalanceMovementUseCase applyMovement;
+
+	@BeforeEach
+	void authenticateAsAdmin() {
+		client = client.mutate().defaultHeaders(tokens.asAdmin()).build();
+	}
 
 	@BeforeEach
 	void cleanEmployees() {
@@ -64,8 +73,8 @@ class EmployeeApiIT {
 
 		client.get().uri(location).exchange().expectStatus().isOk()
 				.expectBody().jsonPath("$.defaultContractedHours").isEqualTo(37.5)
-				.jsonPath("$.createdBy").isEqualTo("system")
-				.jsonPath("$.updatedBy").isEqualTo("system");
+				.jsonPath("$.createdBy").isEqualTo(TestTokens.ADMIN_USERNAME)
+				.jsonPath("$.updatedBy").isEqualTo(TestTokens.ADMIN_USERNAME);
 
 		put(location, "0", "Ana B", "ana@example.com", "40").expectStatus().isOk()
 				.expectBody().jsonPath("$.name").isEqualTo("Ana B")

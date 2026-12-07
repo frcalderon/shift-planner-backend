@@ -1,5 +1,6 @@
 package com.frcalderon.shiftplanner.planning.infrastructure.adapter.in.rest;
 
+import static com.frcalderon.shiftplanner.TestJwts.admin;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -24,6 +25,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 
+import com.frcalderon.shiftplanner.shared.infrastructure.config.SecurityConfig;
 import com.frcalderon.shiftplanner.employee.domain.exception.EmployeeNotFoundException;
 import com.frcalderon.shiftplanner.planning.application.usecase.CreateAssignmentUseCase;
 import com.frcalderon.shiftplanner.planning.application.usecase.DeleteAssignmentUseCase;
@@ -39,7 +41,7 @@ import com.frcalderon.shiftplanner.store.domain.exception.StoreNotFoundException
 
 @WebMvcTest(AssignmentController.class)
 @ActiveProfiles("test")
-@Import(PlanningRestMapperImpl.class)
+@Import({ SecurityConfig.class, PlanningRestMapperImpl.class })
 class AssignmentControllerTest {
 
 	private static final String PROBLEM_JSON = "application/problem+json";
@@ -69,7 +71,7 @@ class AssignmentControllerTest {
 					Instant.parse("2026-10-19T11:30:00Z"), "system", 0L));
 
 	private org.springframework.test.web.servlet.assertj.MvcTestResult post(String body) {
-		return mvc.post().uri(WEEK_URI, storeId, 2026, 43).contentType(MediaType.APPLICATION_JSON).content(body)
+		return mvc.post().with(admin()).uri(WEEK_URI, storeId, 2026, 43).contentType(MediaType.APPLICATION_JSON).content(body)
 				.exchange();
 	}
 
@@ -125,12 +127,12 @@ class AssignmentControllerTest {
 
 	@Test
 	void invalidIsoWeekReturns400BeforeCallingTheUseCase() {
-		var result = mvc.post().uri(WEEK_URI, storeId, 2025, 53).contentType(MediaType.APPLICATION_JSON)
+		var result = mvc.post().with(admin()).uri(WEEK_URI, storeId, 2025, 53).contentType(MediaType.APPLICATION_JSON)
 				.content("{\"employeeId\":\"" + employeeId + "\"}").exchange();
 
 		assertThat(result).hasStatus(400).hasContentType(PROBLEM_JSON);
 		assertThat(result).bodyJson().extractingPath("$.errors[0].code").isEqualTo("InvalidIsoWeek");
-		assertThat(mvc.get().uri(WEEK_URI, storeId, 2026, 54).exchange()).hasStatus(400);
+		assertThat(mvc.get().with(admin()).uri(WEEK_URI, storeId, 2026, 54).exchange()).hasStatus(400);
 		verifyNoInteractions(createAssignment, listWeekAssignments);
 	}
 
@@ -160,7 +162,7 @@ class AssignmentControllerTest {
 		given(listWeekAssignments.list(storeId, week))
 				.willReturn(List.of(new ListWeekAssignmentsUseCase.Item(assignment, "Ana")));
 
-		var result = mvc.get().uri(WEEK_URI, storeId, 2026, 43).exchange();
+		var result = mvc.get().with(admin()).uri(WEEK_URI, storeId, 2026, 43).exchange();
 
 		assertThat(result).hasStatus(200);
 		assertThat(result).bodyJson().extractingPath("$.items.length()").isEqualTo(1);
@@ -173,14 +175,14 @@ class AssignmentControllerTest {
 	void getWithUnknownStoreReturns404() {
 		given(listWeekAssignments.list(storeId, week)).willThrow(new StoreNotFoundException(storeId));
 
-		assertThat(mvc.get().uri(WEEK_URI, storeId, 2026, 43).exchange()).hasStatus(404);
+		assertThat(mvc.get().with(admin()).uri(WEEK_URI, storeId, 2026, 43).exchange()).hasStatus(404);
 	}
 
 	@Test
 	void putPassesTheVersionAndReturnsTheAssignment() {
 		given(updateAssignment.update(assignment.id(), 3L, new BigDecimal("24"))).willReturn(assignment);
 
-		var result = mvc.put().uri(ASSIGNMENT_URI, assignment.id()).header("If-Match", "3")
+		var result = mvc.put().with(admin()).uri(ASSIGNMENT_URI, assignment.id()).header("If-Match", "3")
 				.contentType(MediaType.APPLICATION_JSON).content("{\"contractedHours\":24}").exchange();
 
 		assertThat(result).hasStatus(200);
@@ -189,7 +191,7 @@ class AssignmentControllerTest {
 
 	@Test
 	void putWithoutIfMatchReturns428() {
-		var result = mvc.put().uri(ASSIGNMENT_URI, assignment.id()).contentType(MediaType.APPLICATION_JSON)
+		var result = mvc.put().with(admin()).uri(ASSIGNMENT_URI, assignment.id()).contentType(MediaType.APPLICATION_JSON)
 				.content("{\"contractedHours\":24}").exchange();
 
 		assertThat(result).hasStatus(428).hasContentType(PROBLEM_JSON);
@@ -199,10 +201,10 @@ class AssignmentControllerTest {
 	@Test
 	void nonNumericIfMatchReturns400() {
 		for (var value : new String[] { "abc", "-1", "\"0\"", "1.5" }) {
-			assertThat(mvc.put().uri(ASSIGNMENT_URI, assignment.id()).header("If-Match", value)
+			assertThat(mvc.put().with(admin()).uri(ASSIGNMENT_URI, assignment.id()).header("If-Match", value)
 					.contentType(MediaType.APPLICATION_JSON).content("{\"contractedHours\":24}").exchange())
 					.hasStatus(400);
-			assertThat(mvc.delete().uri(ASSIGNMENT_URI, assignment.id()).header("If-Match", value).exchange())
+			assertThat(mvc.delete().with(admin()).uri(ASSIGNMENT_URI, assignment.id()).header("If-Match", value).exchange())
 					.hasStatus(400);
 		}
 		verifyNoInteractions(updateAssignment, deleteAssignment);
@@ -210,7 +212,7 @@ class AssignmentControllerTest {
 
 	@Test
 	void putWithoutHoursReturns400() {
-		var result = mvc.put().uri(ASSIGNMENT_URI, assignment.id()).header("If-Match", "0")
+		var result = mvc.put().with(admin()).uri(ASSIGNMENT_URI, assignment.id()).header("If-Match", "0")
 				.contentType(MediaType.APPLICATION_JSON).content("{}").exchange();
 
 		assertThat(result).hasStatus(400);
@@ -223,7 +225,7 @@ class AssignmentControllerTest {
 		given(updateAssignment.update(eq(assignment.id()), anyLong(), any()))
 				.willThrow(new OptimisticLockingFailureException("stale"));
 
-		var result = mvc.put().uri(ASSIGNMENT_URI, assignment.id()).header("If-Match", "0")
+		var result = mvc.put().with(admin()).uri(ASSIGNMENT_URI, assignment.id()).header("If-Match", "0")
 				.contentType(MediaType.APPLICATION_JSON).content("{\"contractedHours\":24}").exchange();
 
 		assertThat(result).hasStatus(412).hasContentType(PROBLEM_JSON);
@@ -234,7 +236,7 @@ class AssignmentControllerTest {
 		given(updateAssignment.update(eq(assignment.id()), anyLong(), any()))
 				.willThrow(new AssignmentNotFoundException(assignment.id()));
 
-		var result = mvc.put().uri(ASSIGNMENT_URI, assignment.id()).header("If-Match", "0")
+		var result = mvc.put().with(admin()).uri(ASSIGNMENT_URI, assignment.id()).header("If-Match", "0")
 				.contentType(MediaType.APPLICATION_JSON).content("{\"contractedHours\":24}").exchange();
 
 		assertThat(result).hasStatus(404);
@@ -242,7 +244,7 @@ class AssignmentControllerTest {
 
 	@Test
 	void deleteReturns204() {
-		var result = mvc.delete().uri(ASSIGNMENT_URI, assignment.id()).header("If-Match", "4").exchange();
+		var result = mvc.delete().with(admin()).uri(ASSIGNMENT_URI, assignment.id()).header("If-Match", "4").exchange();
 
 		assertThat(result).hasStatus(204);
 		verify(deleteAssignment).delete(assignment.id(), 4L);
@@ -250,14 +252,14 @@ class AssignmentControllerTest {
 
 	@Test
 	void deleteWithoutIfMatchReturns428() {
-		assertThat(mvc.delete().uri(ASSIGNMENT_URI, assignment.id()).exchange()).hasStatus(428);
+		assertThat(mvc.delete().with(admin()).uri(ASSIGNMENT_URI, assignment.id()).exchange()).hasStatus(428);
 	}
 
 	@Test
 	void deleteWithStaleVersionReturns412() {
 		doThrow(new OptimisticLockingFailureException("stale")).when(deleteAssignment).delete(assignment.id(), 0L);
 
-		assertThat(mvc.delete().uri(ASSIGNMENT_URI, assignment.id()).header("If-Match", "0").exchange())
+		assertThat(mvc.delete().with(admin()).uri(ASSIGNMENT_URI, assignment.id()).header("If-Match", "0").exchange())
 				.hasStatus(412);
 	}
 
@@ -265,8 +267,16 @@ class AssignmentControllerTest {
 	void deleteOfAMissingAssignmentReturns404() {
 		doThrow(new AssignmentNotFoundException(assignment.id())).when(deleteAssignment).delete(assignment.id(), 0L);
 
-		assertThat(mvc.delete().uri(ASSIGNMENT_URI, assignment.id()).header("If-Match", "0").exchange())
+		assertThat(mvc.delete().with(admin()).uri(ASSIGNMENT_URI, assignment.id()).header("If-Match", "0").exchange())
 				.hasStatus(404);
+	}
+
+	@Test
+	void requestWithoutTokenReturns401Problem() {
+		var result = mvc.get().uri("/api/v1/assignments/0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70").exchange();
+
+		assertThat(result).hasStatus(401).hasContentType("application/problem+json")
+				.hasHeader("WWW-Authenticate", "Bearer");
 	}
 
 }

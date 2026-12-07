@@ -7,6 +7,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.ServletWebRequest;
@@ -18,6 +20,19 @@ import lombok.extern.slf4j.Slf4j;
 @Order(Ordered.LOWEST_PRECEDENCE)
 @RestControllerAdvice
 class GlobalExceptionHandler extends ApiExceptionHandler {
+
+	@ExceptionHandler(AuthenticationException.class)
+	ResponseEntity<ProblemDetail> handleAuthentication() {
+		return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+				.header(HttpHeaders.WWW_AUTHENTICATE, "Bearer")
+				.body(ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED,
+						ProblemDetailAuthenticationEntryPoint.DETAIL));
+	}
+
+	@ExceptionHandler(AccessDeniedException.class)
+	ProblemDetail handleAccessDenied() {
+		return ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, ProblemDetailAccessDeniedHandler.DETAIL);
+	}
 
 	@ExceptionHandler(Exception.class)
 	ProblemDetail handleUnexpected(Exception ex, WebRequest request) {

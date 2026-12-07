@@ -1,5 +1,6 @@
 package com.frcalderon.shiftplanner.employee.infrastructure.adapter.in.rest;
 
+import static com.frcalderon.shiftplanner.TestJwts.admin;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -25,6 +26,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
+import com.frcalderon.shiftplanner.shared.infrastructure.config.SecurityConfig;
 import com.frcalderon.shiftplanner.employee.application.usecase.CreateEmployeeUseCase;
 import com.frcalderon.shiftplanner.employee.application.usecase.DeleteEmployeeUseCase;
 import com.frcalderon.shiftplanner.employee.application.usecase.GetEmployeeUseCase;
@@ -39,7 +41,7 @@ import com.frcalderon.shiftplanner.shared.domain.PageResult;
 
 @WebMvcTest(EmployeeController.class)
 @ActiveProfiles("test")
-@Import(EmployeeRestMapperImpl.class)
+@Import({ SecurityConfig.class, EmployeeRestMapperImpl.class })
 class EmployeeControllerTest {
 
 	private static final String PROBLEM_JSON = "application/problem+json";
@@ -98,7 +100,7 @@ class EmployeeControllerTest {
 	void getReturnsAuditFieldsAndVersion() {
 		given(getEmployee.get(id)).willReturn(employee(5));
 
-		var result = mvc.get().uri("/api/v1/employees/{id}", id).exchange();
+		var result = mvc.get().with(admin()).uri("/api/v1/employees/{id}", id).exchange();
 
 		assertThat(result).hasStatus(200).bodyJson().extractingPath("$.createdAt").isEqualTo("2026-10-19T10:00:00Z");
 		assertThat(result).bodyJson().extractingPath("$.updatedBy").isEqualTo("system");
@@ -111,7 +113,7 @@ class EmployeeControllerTest {
 		given(getEmployee.get(id)).willReturn(new Employee(id, "Ana", "ana@example.com", new BigDecimal("37.5"),
 				new BigDecimal("-2.5"), audit(1)));
 
-		var result = mvc.get().uri("/api/v1/employees/{id}", id).exchange();
+		var result = mvc.get().with(admin()).uri("/api/v1/employees/{id}", id).exchange();
 
 		assertThat(result).hasStatus(200).bodyText().contains("\"currentBalance\":-2.50");
 	}
@@ -136,7 +138,7 @@ class EmployeeControllerTest {
 	void listReturnsPageWithMetadata() {
 		given(listEmployees.list(1, 2)).willReturn(new PageResult<>(List.of(employee(0)), 1, 2, 3));
 
-		var result = mvc.get().uri("/api/v1/employees?page=1&size=2").exchange();
+		var result = mvc.get().with(admin()).uri("/api/v1/employees?page=1&size=2").exchange();
 
 		assertThat(result).hasStatus(200).bodyJson().extractingPath("$.page.totalPages").isEqualTo(2);
 		assertThat(result).bodyJson().extractingPath("$.page.totalElements").isEqualTo(3);
@@ -145,7 +147,7 @@ class EmployeeControllerTest {
 
 	@Test
 	void listRejectsSizeOverMaximum() {
-		var result = mvc.get().uri("/api/v1/employees?size=101").exchange();
+		var result = mvc.get().with(admin()).uri("/api/v1/employees?size=101").exchange();
 
 		assertThat(result).hasStatus(400).hasContentType(PROBLEM_JSON)
 				.bodyJson().extractingPath("$.errors[0].field").isEqualTo("size");
@@ -235,7 +237,7 @@ class EmployeeControllerTest {
 		given(updateEmployee.update(any(), anyLong(), any(), any(), any())).willThrow(new EmployeeNotFoundException(id));
 		doThrow(new EmployeeNotFoundException(id)).when(deleteEmployee).delete(any(), anyLong());
 
-		var get = mvc.get().uri("/api/v1/employees/{id}", id).exchange();
+		var get = mvc.get().with(admin()).uri("/api/v1/employees/{id}", id).exchange();
 
 		assertThat(get).hasStatus(404).hasContentType(PROBLEM_JSON).bodyJson().extractingPath("$.detail")
 				.isEqualTo("Employee not found: " + id);
@@ -255,10 +257,10 @@ class EmployeeControllerTest {
 
 	@Test
 	void missingOrEmptyIfMatchReturns428() {
-		assertThat(mvc.put().uri("/api/v1/employees/{id}", id).contentType(MediaType.APPLICATION_JSON).content(VALID)
+		assertThat(mvc.put().with(admin()).uri("/api/v1/employees/{id}", id).contentType(MediaType.APPLICATION_JSON).content(VALID)
 				.exchange()).hasStatus(428).hasContentType(PROBLEM_JSON);
 		assertThat(put("", VALID)).hasStatus(428);
-		assertThat(mvc.delete().uri("/api/v1/employees/{id}", id).exchange()).hasStatus(428)
+		assertThat(mvc.delete().with(admin()).uri("/api/v1/employees/{id}", id).exchange()).hasStatus(428)
 				.hasContentType(PROBLEM_JSON);
 		verifyNoInteractions(updateEmployee, deleteEmployee);
 	}
@@ -293,14 +295,14 @@ class EmployeeControllerTest {
 
 	@Test
 	void nonUuidIdReturns400() {
-		assertThat(mvc.get().uri("/api/v1/employees/not-a-uuid").exchange()).hasStatus(400).hasContentType(PROBLEM_JSON);
+		assertThat(mvc.get().with(admin()).uri("/api/v1/employees/not-a-uuid").exchange()).hasStatus(400).hasContentType(PROBLEM_JSON);
 	}
 
 	@Test
 	void unexpectedFailureFallsThroughToTheGlobalHandlerAs500() {
 		given(getEmployee.get(id)).willThrow(new IllegalStateException("secret internal detail"));
 
-		var result = mvc.get().uri("/api/v1/employees/{id}", id).exchange();
+		var result = mvc.get().with(admin()).uri("/api/v1/employees/{id}", id).exchange();
 
 		assertThat(result).hasStatus(500).hasContentType(PROBLEM_JSON).bodyJson().extractingPath("$.detail")
 				.isEqualTo("An unexpected error occurred.");
@@ -308,16 +310,24 @@ class EmployeeControllerTest {
 	}
 
 	private MvcTestResult post(String json) {
-		return mvc.post().uri("/api/v1/employees").contentType(MediaType.APPLICATION_JSON).content(json).exchange();
+		return mvc.post().with(admin()).uri("/api/v1/employees").contentType(MediaType.APPLICATION_JSON).content(json).exchange();
 	}
 
 	private MvcTestResult put(String ifMatch, String json) {
-		return mvc.put().uri("/api/v1/employees/{id}", id).header("If-Match", ifMatch)
+		return mvc.put().with(admin()).uri("/api/v1/employees/{id}", id).header("If-Match", ifMatch)
 				.contentType(MediaType.APPLICATION_JSON).content(json).exchange();
 	}
 
 	private MvcTestResult delete(String ifMatch) {
-		return mvc.delete().uri("/api/v1/employees/{id}", id).header("If-Match", ifMatch).exchange();
+		return mvc.delete().with(admin()).uri("/api/v1/employees/{id}", id).header("If-Match", ifMatch).exchange();
+	}
+
+	@Test
+	void requestWithoutTokenReturns401Problem() {
+		var result = mvc.get().uri("/api/v1/employees").exchange();
+
+		assertThat(result).hasStatus(401).hasContentType("application/problem+json")
+				.hasHeader("WWW-Authenticate", "Bearer");
 	}
 
 }

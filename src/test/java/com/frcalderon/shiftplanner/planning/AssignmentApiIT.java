@@ -23,6 +23,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.client.RestTestClient;
 
 import com.frcalderon.shiftplanner.IntegrationTest;
+import com.frcalderon.shiftplanner.TestTokens;
 
 @IntegrationTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureRestTestClient
@@ -34,6 +35,9 @@ class AssignmentApiIT {
 	private RestTestClient client;
 
 	@Autowired
+	private TestTokens tokens;
+
+	@Autowired
 	private JdbcTemplate jdbc;
 
 	private String storeId;
@@ -41,6 +45,7 @@ class AssignmentApiIT {
 
 	@BeforeEach
 	void cleanAndCreateParents() {
+		client = client.mutate().defaultHeaders(tokens.asAdmin()).build();
 		jdbc.execute("truncate table stores, employees cascade");
 		storeId = createStore("Centro");
 		employeeId = createEmployee("Ana", "ana@example.com", "37.5");
@@ -60,7 +65,7 @@ class AssignmentApiIT {
 				.jsonPath("$.year").isEqualTo(2026)
 				.jsonPath("$.week").isEqualTo(43)
 				.jsonPath("$.version").isEqualTo(0)
-				.jsonPath("$.createdBy").isEqualTo("system")
+				.jsonPath("$.createdBy").isEqualTo(TestTokens.ADMIN_USERNAME)
 				.returnResult().getResponseBodyContent();
 		assertThat(new String(created)).contains("\"contractedHours\":30.00");
 		var id = field(created, "id");

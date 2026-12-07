@@ -14,6 +14,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authorization.AuthorizationDecision;
+import org.springframework.security.authorization.AuthorizationDeniedException;
 import org.springframework.web.context.request.ServletWebRequest;
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
@@ -53,6 +57,28 @@ class GlobalExceptionHandlerTest {
 				.extractingPath("$.detail").isEqualTo("An unexpected error occurred.");
 		assertThat(result).bodyText().doesNotContain("secret").doesNotContain("IllegalStateException")
 				.doesNotContain("stackTrace");
+	}
+
+	@Test
+	void authenticationExceptionReturns401WithBearerChallenge() {
+		var result = mvc.get().uri("/unauthenticated").exchange();
+
+		assertThat(result).hasStatus(401).hasContentType(PROBLEM_JSON).hasHeader("WWW-Authenticate", "Bearer")
+				.bodyText().doesNotContain("internal reason");
+	}
+
+	@Test
+	void accessDeniedExceptionReturns403() {
+		var result = mvc.get().uri("/denied").exchange();
+
+		assertThat(result).hasStatus(403).hasContentType(PROBLEM_JSON).bodyText().doesNotContain("internal reason");
+	}
+
+	@Test
+	void authorizationDeniedExceptionReturns403() {
+		var result = mvc.get().uri("/authorization-denied").exchange();
+
+		assertThat(result).hasStatus(403).hasContentType(PROBLEM_JSON).bodyText().doesNotContain("internal reason");
 	}
 
 	@Test
@@ -221,6 +247,21 @@ class GlobalExceptionHandlerTest {
 		@GetMapping(path = "/conflict-uuid", produces = MediaType.APPLICATION_JSON_VALUE)
 		String conflictUuid() {
 			throw new UuidConflict();
+		}
+
+		@GetMapping("/unauthenticated")
+		String unauthenticated() {
+			throw new BadCredentialsException("internal reason");
+		}
+
+		@GetMapping("/denied")
+		String denied() {
+			throw new AccessDeniedException("internal reason");
+		}
+
+		@GetMapping("/authorization-denied")
+		String authorizationDenied() {
+			throw new AuthorizationDeniedException("internal reason", new AuthorizationDecision(false));
 		}
 
 		@GetMapping("/missing")

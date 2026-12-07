@@ -25,6 +25,15 @@ class ApiDocumentationIT {
 	}
 
 	@Test
+	void specDeclaresTheBearerScheme() {
+		client.get().uri("/openapi/v1/shift-planner-api.yaml")
+				.exchange()
+				.expectStatus().isOk()
+				.expectBody(String.class)
+				.value(body -> assertThat(body).contains("bearerAuth:", "scheme: bearer"));
+	}
+
+	@Test
 	void servesSwaggerUi() {
 		client.get().uri("/swagger-ui/index.html")
 				.exchange()

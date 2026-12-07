@@ -6,7 +6,7 @@ asignaciones, turnos, consolidación semanal y saldo de horas). API REST para el
 ## Stack
 - Java 25, Spring Boot 4.1.1 (Spring Framework 7, Jackson 3 — paquetes `tools.jackson`)
 - Build: Maven (`./mvnw`)
-- Starters: `webmvc`, `validation`, `actuator`; Lombok (versión gestionada por Boot)
+- Starters: `webmvc`, `validation`, `actuator`, `security-oauth2-resource-server`; Lombok (versión gestionada por Boot)
 - BD: PostgreSQL 18 + Flyway (migraciones en `src/main/resources/db/migration`), JPA con `ddl-auto: validate`
   y `open-in-view: false`; `docker-compose.yml` en la raíz
 - Identidad: Keycloak (imagen fijada en `docker-compose.yml`, puerto 8180, realm `keycloak/realm-shift-planner.json`)
@@ -63,7 +63,7 @@ com.frcalderon.shiftplanner
 - Auditoría: `shared/domain/Audit` (createdAt/By, updatedAt/By y `version`) viaja en el modelo de dominio (null hasta
   persistir). Las entidades usan Spring Data JPA Auditing (`@EntityListeners(AuditingEntityListener.class)`,
   `@CreatedDate/@CreatedBy/@LastModifiedDate/@LastModifiedBy`); `shared/infrastructure/config` aporta
-  `@EnableJpaAuditing` y el `AuditorAware` (`"system"` hasta que haya auth). Columnas `created_at/by`,
+  `@EnableJpaAuditing` y el `AuditorAware` (username del token; `"system"` sin usuario). Columnas `created_at/by`,
   `updated_at/by` `not null`.
 - Listados: el puerto recibe `page`/`size` y devuelve `shared/domain/PageResult`. El orden lo fija el adaptador JPA
   con una `Specification` (`JpaSpecificationExecutor`), p. ej. tiendas: `name, id`.
@@ -86,9 +86,9 @@ com.frcalderon.shiftplanner
   `BusinessRuleViolationException` (`code` UPPER_SNAKE_CASE + propiedades extra) → 409 y `DomainValidationException`
   → 400 con `errors: [{field, code, message}]`; las excepciones de contexto extienden esas bases y el handler del
   contexto solo añade lo específico. `FieldError.code` es estable —nombre de la constraint o del invariante— y
-  `message` es solo legible, siempre en inglés. Para 401/403 (#27/#28): `AuthenticationEntryPoint` y
-  `AccessDeniedHandler` escriben este mismo formato, y el global debe añadir handlers explícitos de
-  `AuthenticationException` (401) y `AccessDeniedException` (403) o el catch-all los convertiría en 500.
+  `message` es solo legible, siempre en inglés. Para 401/403: `AuthenticationEntryPoint` y
+  `AccessDeniedHandler` escriben este mismo formato, y el global tiene handlers explícitos de
+  `AuthenticationException` (401) y `AccessDeniedException` (403); sin ellos el catch-all los convertiría en 500.
 - Usa las bases de excepción compartidas, no `@ResponseStatus` (detrás del catch-all acabaría en 500). Los valores de
   las propiedades extra de `BusinessRuleViolationException` deben ser escalares, UUID o listas de ellos (nunca
   nulos ni objetos de dominio).
@@ -121,6 +121,18 @@ com.frcalderon.shiftplanner
   asignación se edita con `PUT /assignments/{id}` + `If-Match` (solo `contractedHours`), el listado semanal no se pagina y
   una semana ISO inválida da 400 antes de consultar tienda o empleado. Los adaptadores JPA detectan violaciones de constraint
   por nombre con `shared/infrastructure/adapter/out/jpa/ConstraintViolations.isViolationOf`.
+- Seguridad (#27): resource server OAuth2 sin estado (`shared/infrastructure/config/SecurityConfig`, `@EnableMethodSecurity`).
+  Todo exige `Authorization: Bearer` salvo `/actuator/health/**` y, solo con `springdoc.swagger-ui.enabled=true`,
+  Swagger y `/openapi/**`; cualquier ruta nueva queda protegida por defecto. Los JWT de Keycloak se validan en local
+  (firma con JWKS, `iss` = `KEYCLOAK_ISSUER_URI`, `aud` = `shift-planner-api`; `KEYCLOAK_JWK_SET_URI` opcional). Solo
+  los realm roles `ADMIN`/`MANAGER` pasan a `ROLE_ADMIN`/`ROLE_MANAGER` (`KeycloakRealmRoleConverter`); el nombre del
+  principal es `preferred_username` (fallback `sub`). CORS lo aplica la cadena (`http.cors` con `corsConfigurationSource`
+  de `CorsConfig`), no hay `CorsFilter` propio. 401/403 siempre `problem+json` (entry point/handler del filtro +
+  handlers de `AuthenticationException`/`AccessDeniedException` en `GlobalExceptionHandler`, incluye
+  `AuthorizationDeniedException` de `@PreAuthorize`).
+- Usuario actual: los casos de uso no leen `SecurityContextHolder`; inyectan `shared/domain/security/CurrentUserProvider`
+  (`current()` → `Optional<CurrentUser(id = sub, username, roles)>`, vacío sin autenticar). El `AuditorAware` usa el
+  username (`created_by`/`updated_by`) y `"system"` si no hay usuario (tests de adaptador, procesos internos).
 - Mensajes de error siempre en inglés, sin depender de `Accept-Language` ni del locale de la JVM
   (`spring.web.locale-resolver: fixed` + `spring.web.locale: en`); el frontend traduce a partir de `code`.
 - Persistencia JPA: el puerto expone un único `save`; el adapter mapea el dominio completo (auditoría con `version`)
@@ -181,6 +193,20 @@ El estado se consulta y cambia con `scripts/gh-issue-status.sh <issue> [<estado>
 - Integración: anota la clase con `@IntegrationTest` (`@SpringBootTest` + perfil `test` +
   `TestcontainersConfiguration`, PostgreSQL con `@ServiceConnection` y Flyway real) y nómbrala `*IT`
   para que la ejecute failsafe en `verify`. Los `*Test` (surefire) no deben necesitar BD.
+
+- Autenticación en tests: la clave de firma de test está en `src/test/resources/security/` (no es secreto; solo vale
+  para tests). Los ITs (`@IntegrationTest`) importan `TestTokens` y arrancan con `jwk-set-uri` apuntando a un JWKS local
+  (`LocalJwks`), con el mismo decoder, `iss` y `aud` que producción. Con `RestTestClient`:
+  `client = client.mutate().defaultHeaders(tokens.asAdmin()).build()` en un `@BeforeEach` (o `.headers(tokens.asManager())`
+  por petición); con MockMvc: `.header("Authorization", "Bearer " + tokens.admin())`. `TestTokens` ofrece `admin()`,
+  `manager()`, `manager(sub)`, `withRoles(username, sub, roles...)`, `withoutKnownRoles()` y los inválidos `expired()`,
+  `wrongAudience()`, `wrongIssuer()`, `signedWithOtherKey()`; `createdBy` de un admin es `TestTokens.ADMIN_USERNAME`.
+  Los `*JpaAdapterIT` y los casos de uso invocados sin petición siguen auditando `"system"`.
+- Slices `@WebMvcTest`: `@Import({ SecurityConfig.class, ... })` (cadena real con sus reglas) y
+  `mvc.get().with(admin())` con `TestJwts.admin()`/`manager()`/`withoutKnownRoles()` (`jwt()` de spring-security-test);
+  cada controller incluye un caso sin token → 401 `problem+json`. Sin `addFilters = false`.
+- Un IT extremo a extremo con Keycloak real (`KeycloakAuthIT`, `KeycloakTestContainer` con el realm versionado) no usa
+  `@IntegrationTest`: apunta `issuer-uri` al contenedor y obtiene tokens con `shift-planner-cli`.
 
 ## Notas
 - `application.yaml` es un único fichero multi-documento con perfiles `dev` y `test`.

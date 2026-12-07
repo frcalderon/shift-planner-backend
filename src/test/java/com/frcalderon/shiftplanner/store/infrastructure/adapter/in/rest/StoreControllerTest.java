@@ -1,5 +1,6 @@
 package com.frcalderon.shiftplanner.store.infrastructure.adapter.in.rest;
 
+import static com.frcalderon.shiftplanner.TestJwts.admin;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -25,6 +26,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
+import com.frcalderon.shiftplanner.shared.infrastructure.config.SecurityConfig;
 import com.frcalderon.shiftplanner.shared.domain.Audit;
 import com.frcalderon.shiftplanner.shared.domain.PageResult;
 import com.frcalderon.shiftplanner.shared.domain.exception.BusinessRuleViolationException;
@@ -39,7 +41,7 @@ import com.frcalderon.shiftplanner.store.domain.exception.StoreNotFoundException
 
 @WebMvcTest(StoreController.class)
 @ActiveProfiles("test")
-@Import(StoreRestMapperImpl.class)
+@Import({ SecurityConfig.class, StoreRestMapperImpl.class })
 class StoreControllerTest {
 
 	private static final String PROBLEM_JSON = "application/problem+json";
@@ -75,7 +77,7 @@ class StoreControllerTest {
 	void createReturns201WithoutLocationNorEtag() {
 		given(createStore.create(any(), any())).willReturn(new Store(id, "Centro", "Calle 1", audit(0)));
 
-		var result = mvc.post().uri("/api/v1/stores").contentType(MediaType.APPLICATION_JSON)
+		var result = mvc.post().with(admin()).uri("/api/v1/stores").contentType(MediaType.APPLICATION_JSON)
 				.content("{\"name\":\"Centro\",\"address\":\"Calle 1\"}").exchange();
 
 		assertThat(result).hasStatus(201).doesNotContainHeader("Location").doesNotContainHeader("ETag")
@@ -88,7 +90,7 @@ class StoreControllerTest {
 	void responseIncludesAuditFieldsAndVersion() {
 		given(getStore.get(id)).willReturn(new Store(id, "Centro", null, audit(5)));
 
-		var result = mvc.get().uri("/api/v1/stores/{id}", id).exchange();
+		var result = mvc.get().with(admin()).uri("/api/v1/stores/{id}", id).exchange();
 
 		assertThat(result).hasStatus(200).doesNotContainHeader("ETag")
 				.bodyJson().extractingPath("$.createdAt").isEqualTo("2026-10-19T10:00:00Z");
@@ -112,7 +114,7 @@ class StoreControllerTest {
 
 	@Test
 	void updateWithoutIfMatchReturns428() {
-		var result = mvc.put().uri("/api/v1/stores/{id}", id).contentType(MediaType.APPLICATION_JSON)
+		var result = mvc.put().with(admin()).uri("/api/v1/stores/{id}", id).contentType(MediaType.APPLICATION_JSON)
 				.content("{\"name\":\"Nuevo\"}").exchange();
 
 		assertThat(result).hasStatus(428).hasContentType(PROBLEM_JSON);
@@ -176,7 +178,7 @@ class StoreControllerTest {
 
 	@Test
 	void deleteWithoutIfMatchReturns428() {
-		var result = mvc.delete().uri("/api/v1/stores/{id}", id).exchange();
+		var result = mvc.delete().with(admin()).uri("/api/v1/stores/{id}", id).exchange();
 
 		assertThat(result).hasStatus(428).hasContentType(PROBLEM_JSON);
 		verifyNoInteractions(deleteStore);
@@ -184,7 +186,7 @@ class StoreControllerTest {
 
 	@Test
 	void deleteAcceptsJsonAcceptHeader() {
-		assertThat(mvc.delete().uri("/api/v1/stores/{id}", id).header("If-Match", "0")
+		assertThat(mvc.delete().with(admin()).uri("/api/v1/stores/{id}", id).header("If-Match", "0")
 				.accept(MediaType.APPLICATION_JSON).exchange()).hasStatus(204);
 	}
 
@@ -192,7 +194,7 @@ class StoreControllerTest {
 	void notFoundWithJsonAcceptStillReturnsProblem() {
 		doThrow(new StoreNotFoundException(id)).when(deleteStore).delete(any(), anyLong());
 
-		var result = mvc.delete().uri("/api/v1/stores/{id}", id).header("If-Match", "0")
+		var result = mvc.delete().with(admin()).uri("/api/v1/stores/{id}", id).header("If-Match", "0")
 				.accept(MediaType.APPLICATION_JSON).exchange();
 
 		assertThat(result).hasStatus(404).bodyJson().extractingPath("$.detail")
@@ -201,7 +203,7 @@ class StoreControllerTest {
 
 	@Test
 	void listRejectsPageOverMaximum() {
-		var result = mvc.get().uri("/api/v1/stores?page=1000001").exchange();
+		var result = mvc.get().with(admin()).uri("/api/v1/stores?page=1000001").exchange();
 
 		assertThat(result).hasStatus(400).hasContentType(PROBLEM_JSON)
 				.bodyJson().extractingPath("$.errors[0].field").isEqualTo("page");
@@ -212,7 +214,7 @@ class StoreControllerTest {
 		given(listStores.list(1, 2))
 				.willReturn(new PageResult<>(List.of(new Store(id, "B", null, audit(0))), 1, 2, 3));
 
-		var result = mvc.get().uri("/api/v1/stores?page=1&size=2").exchange();
+		var result = mvc.get().with(admin()).uri("/api/v1/stores?page=1&size=2").exchange();
 
 		assertThat(result).hasStatus(200).bodyJson()
 				.extractingPath("$.page.totalPages").isEqualTo(2);
@@ -224,12 +226,12 @@ class StoreControllerTest {
 	void listUsesDefaultPagination() {
 		given(listStores.list(0, 20)).willReturn(new PageResult<>(List.of(), 0, 20, 0));
 
-		assertThat(mvc.get().uri("/api/v1/stores").exchange()).hasStatus(200);
+		assertThat(mvc.get().with(admin()).uri("/api/v1/stores").exchange()).hasStatus(200);
 	}
 
 	@Test
 	void listRejectsSizeOverMaximum() {
-		var result = mvc.get().uri("/api/v1/stores?size=101").exchange();
+		var result = mvc.get().with(admin()).uri("/api/v1/stores?size=101").exchange();
 
 		assertThat(result).hasStatus(400).hasContentType(PROBLEM_JSON)
 				.bodyJson().extractingPath("$.errors[0].field").isEqualTo("size");
@@ -238,7 +240,7 @@ class StoreControllerTest {
 
 	@Test
 	void listRejectsNegativePage() {
-		var result = mvc.get().uri("/api/v1/stores?page=-1").exchange();
+		var result = mvc.get().with(admin()).uri("/api/v1/stores?page=-1").exchange();
 
 		assertThat(result).hasStatus(400).hasContentType(PROBLEM_JSON)
 				.bodyJson().extractingPath("$.errors[0].field").isEqualTo("page");
@@ -248,7 +250,7 @@ class StoreControllerTest {
 	void getUnknownStoreReturns404Problem() {
 		given(getStore.get(id)).willThrow(new StoreNotFoundException(id));
 
-		var result = mvc.get().uri("/api/v1/stores/{id}", id).exchange();
+		var result = mvc.get().with(admin()).uri("/api/v1/stores/{id}", id).exchange();
 
 		assertThat(result).hasStatus(404).hasContentType(PROBLEM_JSON).bodyJson()
 				.extractingPath("$.detail").isEqualTo("Store not found: " + id);
@@ -258,7 +260,7 @@ class StoreControllerTest {
 	void unexpectedFailureReturns500ProblemWithoutLeakingTheMessage() {
 		given(getStore.get(id)).willThrow(new IllegalStateException("secret internal detail"));
 
-		var result = mvc.get().uri("/api/v1/stores/{id}", id).exchange();
+		var result = mvc.get().with(admin()).uri("/api/v1/stores/{id}", id).exchange();
 
 		assertThat(result).hasStatus(500).hasContentType(PROBLEM_JSON).bodyJson()
 				.extractingPath("$.detail").isEqualTo("An unexpected error occurred.");
@@ -269,7 +271,7 @@ class StoreControllerTest {
 	void businessRuleViolationReturns409FromTheContextAdvice() {
 		given(getStore.get(id)).willThrow(new StoreRuleViolation());
 
-		var result = mvc.get().uri("/api/v1/stores/{id}", id).exchange();
+		var result = mvc.get().with(admin()).uri("/api/v1/stores/{id}", id).exchange();
 
 		assertThat(result).hasStatus(409).hasContentType(PROBLEM_JSON);
 		assertThat(result).bodyJson().extractingPath("$.code").isEqualTo("STORE_RULE");
@@ -369,7 +371,7 @@ class StoreControllerTest {
 
 	@Test
 	void validationMessagesAreEnglishRegardlessOfAcceptLanguage() {
-		var result = mvc.post().uri("/api/v1/stores").header("Accept-Language", "es")
+		var result = mvc.post().with(admin()).uri("/api/v1/stores").header("Accept-Language", "es")
 				.contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"" + "a".repeat(101) + "\"}").exchange();
 
 		assertThat(result).hasStatus(400).bodyJson().extractingPath("$.errors[0].message")
@@ -378,7 +380,7 @@ class StoreControllerTest {
 
 	@Test
 	void parameterValidationMessagesAreEnglishRegardlessOfAcceptLanguage() {
-		var result = mvc.get().uri("/api/v1/stores?size=101").header("Accept-Language", "es").exchange();
+		var result = mvc.get().with(admin()).uri("/api/v1/stores?size=101").header("Accept-Language", "es").exchange();
 
 		assertThat(result).hasStatus(400).bodyJson().extractingPath("$.errors[0].message")
 				.isEqualTo("must be less than or equal to 100");
@@ -398,21 +400,29 @@ class StoreControllerTest {
 
 	@Test
 	void nonUuidIdReturns400Problem() {
-		assertThat(mvc.get().uri("/api/v1/stores/not-a-uuid").exchange())
+		assertThat(mvc.get().with(admin()).uri("/api/v1/stores/not-a-uuid").exchange())
 				.hasStatus(400).hasContentType(PROBLEM_JSON);
 	}
 
 	private MvcTestResult put(String ifMatch, String json) {
-		return mvc.put().uri("/api/v1/stores/{id}", id).header("If-Match", ifMatch)
+		return mvc.put().with(admin()).uri("/api/v1/stores/{id}", id).header("If-Match", ifMatch)
 				.contentType(MediaType.APPLICATION_JSON).content(json).exchange();
 	}
 
 	private MvcTestResult delete(String ifMatch) {
-		return mvc.delete().uri("/api/v1/stores/{id}", id).header("If-Match", ifMatch).exchange();
+		return mvc.delete().with(admin()).uri("/api/v1/stores/{id}", id).header("If-Match", ifMatch).exchange();
 	}
 
 	private MvcTestResult post(String json) {
-		return mvc.post().uri("/api/v1/stores").contentType(MediaType.APPLICATION_JSON).content(json).exchange();
+		return mvc.post().with(admin()).uri("/api/v1/stores").contentType(MediaType.APPLICATION_JSON).content(json).exchange();
+	}
+
+	@Test
+	void requestWithoutTokenReturns401Problem() {
+		var result = mvc.get().uri("/api/v1/stores").exchange();
+
+		assertThat(result).hasStatus(401).hasContentType("application/problem+json")
+				.hasHeader("WWW-Authenticate", "Bearer");
 	}
 
 }

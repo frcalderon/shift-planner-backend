@@ -17,6 +17,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.client.RestTestClient;
 
 import com.frcalderon.shiftplanner.IntegrationTest;
+import com.frcalderon.shiftplanner.TestTokens;
 
 @IntegrationTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureRestTestClient
@@ -26,7 +27,15 @@ class StoreApiIT {
 	private RestTestClient client;
 
 	@Autowired
+	private TestTokens tokens;
+
+	@Autowired
 	private JdbcTemplate jdbc;
+
+	@BeforeEach
+	void authenticateAsAdmin() {
+		client = client.mutate().defaultHeaders(tokens.asAdmin()).build();
+	}
 
 	@BeforeEach
 	void cleanStores() {
@@ -114,8 +123,8 @@ class StoreApiIT {
 		var location = create("Audit A");
 		var created = client.get().uri(location).exchange().expectStatus().isOk()
 				.expectBody()
-				.jsonPath("$.createdBy").isEqualTo("system")
-				.jsonPath("$.updatedBy").isEqualTo("system")
+				.jsonPath("$.createdBy").isEqualTo(TestTokens.ADMIN_USERNAME)
+				.jsonPath("$.updatedBy").isEqualTo(TestTokens.ADMIN_USERNAME)
 				.returnResult();
 		var createdAt = instant(created.getResponseBodyContent(), "createdAt");
 		var updatedAt = instant(created.getResponseBodyContent(), "updatedAt");
@@ -131,8 +140,8 @@ class StoreApiIT {
 		assertThat(instant(changed.getResponseBodyContent(), "createdAt")).isEqualTo(createdAt);
 		assertThat(instant(changed.getResponseBodyContent(), "updatedAt")).isAfter(updatedAt);
 		client.get().uri(location).exchange().expectBody()
-				.jsonPath("$.createdBy").isEqualTo("system")
-				.jsonPath("$.updatedBy").isEqualTo("system");
+				.jsonPath("$.createdBy").isEqualTo(TestTokens.ADMIN_USERNAME)
+				.jsonPath("$.updatedBy").isEqualTo(TestTokens.ADMIN_USERNAME);
 	}
 
 	@Test

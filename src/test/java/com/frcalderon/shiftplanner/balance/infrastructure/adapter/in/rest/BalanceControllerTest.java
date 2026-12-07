@@ -1,5 +1,6 @@
 package com.frcalderon.shiftplanner.balance.infrastructure.adapter.in.rest;
 
+import static com.frcalderon.shiftplanner.TestJwts.admin;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
@@ -20,6 +21,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
+import com.frcalderon.shiftplanner.shared.infrastructure.config.SecurityConfig;
 import com.frcalderon.shiftplanner.balance.application.usecase.ApplyBalanceMovementUseCase.Result;
 import com.frcalderon.shiftplanner.balance.application.usecase.CreateBalanceAdjustmentUseCase;
 import com.frcalderon.shiftplanner.balance.application.usecase.ListBalanceMovementsUseCase;
@@ -33,7 +35,7 @@ import com.frcalderon.shiftplanner.employee.domain.exception.EmployeeNotFoundExc
 
 @WebMvcTest(BalanceController.class)
 @ActiveProfiles("test")
-@Import(BalanceRestMapperImpl.class)
+@Import({ SecurityConfig.class, BalanceRestMapperImpl.class })
 class BalanceControllerTest {
 
 	private static final String PROBLEM_JSON = "application/problem+json";
@@ -50,7 +52,7 @@ class BalanceControllerTest {
 	private final UUID employeeId = UUID.randomUUID();
 
 	private MvcTestResult post(String json) {
-		return mvc.post().uri("/api/v1/employees/{id}/balance/adjustments", employeeId)
+		return mvc.post().with(admin()).uri("/api/v1/employees/{id}/balance/adjustments", employeeId)
 				.contentType(MediaType.APPLICATION_JSON).content(json).exchange();
 	}
 
@@ -116,14 +118,14 @@ class BalanceControllerTest {
 
 	@Test
 	void malformedEmployeeIdReturns400() {
-		var result = mvc.post().uri("/api/v1/employees/not-a-uuid/balance/adjustments")
+		var result = mvc.post().with(admin()).uri("/api/v1/employees/not-a-uuid/balance/adjustments")
 				.contentType(MediaType.APPLICATION_JSON).content("{\"hours\":1,\"reason\":\"r\"}").exchange();
 
 		assertThat(result).hasStatus(400);
 	}
 
 	private MvcTestResult get(String query) {
-		return mvc.get().uri("/api/v1/employees/{id}/balance/movements" + query, employeeId).exchange();
+		return mvc.get().with(admin()).uri("/api/v1/employees/{id}/balance/movements" + query, employeeId).exchange();
 	}
 
 	@Test
@@ -186,6 +188,14 @@ class BalanceControllerTest {
 				org.mockito.ArgumentMatchers.anyInt())).willThrow(new EmployeeNotFoundException(employeeId));
 
 		assertThat(get("")).hasStatus(404).hasContentType(PROBLEM_JSON);
+	}
+
+	@Test
+	void requestWithoutTokenReturns401Problem() {
+		var result = mvc.get().uri("/api/v1/employees/0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70/balance/movements").exchange();
+
+		assertThat(result).hasStatus(401).hasContentType("application/problem+json")
+				.hasHeader("WWW-Authenticate", "Bearer");
 	}
 
 }
