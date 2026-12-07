@@ -35,7 +35,7 @@ class UpdateEmployeeUseCaseTest {
 	private UpdateEmployeeUseCase updateEmployee;
 	private final Instant now = Instant.parse("2026-10-19T10:00:00Z");
 	private final Employee existing = new Employee(UUID.randomUUID(), "Ana", "ana@example.com",
-			new BigDecimal("40.00"), new Audit(now, "system", now, "system", 3L));
+			new BigDecimal("40.00"), null, new Audit(now, "system", now, "system", 3L));
 
 	@BeforeEach
 	void setUp() {
@@ -51,7 +51,7 @@ class UpdateEmployeeUseCaseTest {
 		Employee updated = updateEmployee.update(existing.id(), 2, "Bea", "bea@example.com", new BigDecimal("35.5"));
 
 		Employee expected = new Employee(existing.id(), "Bea", "bea@example.com", new BigDecimal("35.50"),
-				new Audit(now, "system", now, "system", 2L));
+				null, new Audit(now, "system", now, "system", 2L));
 		assertThat(updated).isEqualTo(expected);
 		verify(employees).save(expected);
 	}

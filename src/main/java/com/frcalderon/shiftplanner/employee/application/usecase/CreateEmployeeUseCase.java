@@ -20,7 +20,7 @@ public class CreateEmployeeUseCase {
 	}
 
 	public Employee create(String name, String email, BigDecimal defaultContractedHours) {
-		Employee employee = new Employee(null, name, email, defaultContractedHours, null);
+		Employee employee = new Employee(null, name, email, defaultContractedHours, null, null);
 		if (employees.existsByEmail(email, null)) {
 			throw new EmployeeEmailTakenException(email);
 		}

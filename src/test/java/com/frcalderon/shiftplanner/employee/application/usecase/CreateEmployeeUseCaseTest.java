@@ -32,7 +32,7 @@ class CreateEmployeeUseCaseTest {
 
 		Employee created = new CreateEmployeeUseCase(employees).create("Ana", "ana@example.com", new BigDecimal("40"));
 
-		Employee expected = new Employee(null, "Ana", "ana@example.com", new BigDecimal("40.00"), null);
+		Employee expected = new Employee(null, "Ana", "ana@example.com", new BigDecimal("40.00"), null, null);
 		assertThat(created).isEqualTo(expected);
 		verify(employees).save(expected);
 	}

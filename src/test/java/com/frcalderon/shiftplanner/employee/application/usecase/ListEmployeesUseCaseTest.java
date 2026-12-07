@@ -24,7 +24,7 @@ class ListEmployeesUseCaseTest {
 	@Test
 	void delegatesThePagination() {
 		PageResult<Employee> page = new PageResult<>(
-				List.of(new Employee(null, "Ana", "ana@example.com", BigDecimal.TEN, null)), 1, 2, 3);
+				List.of(new Employee(null, "Ana", "ana@example.com", BigDecimal.TEN, null, null)), 1, 2, 3);
 		given(employees.findAll(1, 2)).willReturn(page);
 
 		assertThat(new ListEmployeesUseCase(employees).list(1, 2)).isEqualTo(page);

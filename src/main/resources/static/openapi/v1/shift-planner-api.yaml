@@ -131,7 +131,8 @@ paths:
       operationId: deleteStore
       summary: Delete a store
       description: >-
-        Requires `If-Match` with the `version` of the store the client last read; same rules as `PUT`.
+        Requires `If-Match` with the `version` of the store the client last read; same rules as `PUT`. A store with
+        balance movements cannot be deleted: 409 with the code `STORE_HAS_BALANCE_MOVEMENTS`.
       parameters:
         - $ref: '#/components/parameters/IfMatch'
       responses:
@@ -141,6 +142,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
         '412':
           $ref: '#/components/responses/PreconditionFailed'
         '428':
@@ -271,7 +274,8 @@ paths:
       operationId: deleteEmployee
       summary: Delete an employee
       description: >-
-        Requires `If-Match` with the `version` of the employee the client last read; same rules as `PUT`.
+        Requires `If-Match` with the `version` of the employee the client last read; same rules as `PUT`. An employee with
+        balance movements cannot be deleted: 409 with the code `EMPLOYEE_HAS_BALANCE_MOVEMENTS`.
       parameters:
         - $ref: '#/components/parameters/IfMatch'
       responses:
@@ -281,6 +285,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
         '412':
           $ref: '#/components/responses/PreconditionFailed'
         '428':
@@ -717,7 +723,7 @@ components:
           example: 37.5
     EmployeeResponse:
       type: object
-      required: [id, name, email, defaultContractedHours, version, createdAt, createdBy, updatedAt, updatedBy]
+      required: [id, name, email, defaultContractedHours, currentBalance, version, createdAt, createdBy, updatedAt, updatedBy]
       properties:
         id:
           type: string
@@ -733,6 +739,13 @@ components:
           type: number
           description: Always rendered with 2 decimals
           example: 37.50
+        currentBalance:
+          type: number
+          readOnly: true
+          description: >-
+            Hours balance (2 decimals); positive means the company owes hours to the employee. It is not writable
+            and never changes with `PUT`; a balance movement does not change `version` either.
+          example: -2.50
         version:
           type: integer
           format: int64
@@ -944,6 +957,7 @@ components:
         name: Ana Lopez
         email: ana.lopez@example.com
         defaultContractedHours: 37.50
+        currentBalance: 0.00
         version: 2
         createdAt: '2026-10-22T09:15:30.123456Z'
         createdBy: system
@@ -956,6 +970,7 @@ components:
         name: Ana Lopez
         email: ana.lopez@example.com
         defaultContractedHours: 37.50
+        currentBalance: 0.00
         version: 0
         createdAt: '2026-10-22T09:15:30.123456Z'
         createdBy: system
@@ -968,6 +983,7 @@ components:
         name: Ana Lopez
         email: ana.lopez@example.com
         defaultContractedHours: 37.50
+        currentBalance: 0.00
         version: 1
         createdAt: '2026-10-22T09:15:30.123456Z'
         createdBy: system
@@ -981,6 +997,7 @@ components:
             name: Ana Lopez
             email: ana.lopez@example.com
             defaultContractedHours: 37.50
+            currentBalance: 3.25
             version: 2
             createdAt: '2026-10-22T09:15:30.123456Z'
             createdBy: system
@@ -990,6 +1007,7 @@ components:
             name: Bruno Diaz
             email: bruno.diaz@example.com
             defaultContractedHours: 20.00
+            currentBalance: 0.00
             version: 0
             createdAt: '2026-10-22T09:20:11.000000Z'
             createdBy: system

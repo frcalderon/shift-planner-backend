@@ -72,7 +72,7 @@ class EmployeeControllerTest {
 	}
 
 	private Employee employee(long version) {
-		return new Employee(id, "Ana", "ana@example.com", new BigDecimal("37.5"), audit(version));
+		return new Employee(id, "Ana", "ana@example.com", new BigDecimal("37.5"), null, audit(version));
 	}
 
 	private static String body(String name, String email, String hours) {
@@ -104,6 +104,16 @@ class EmployeeControllerTest {
 		assertThat(result).bodyJson().extractingPath("$.updatedBy").isEqualTo("system");
 		assertThat(result).bodyJson().extractingPath("$.version").isEqualTo(5);
 		assertThat(result).bodyJson().extractingPath("$.id").isEqualTo(id.toString());
+	}
+
+	@Test
+	void getRendersCurrentBalanceWithTwoDecimals() {
+		given(getEmployee.get(id)).willReturn(new Employee(id, "Ana", "ana@example.com", new BigDecimal("37.5"),
+				new BigDecimal("-2.5"), audit(1)));
+
+		var result = mvc.get().uri("/api/v1/employees/{id}", id).exchange();
+
+		assertThat(result).hasStatus(200).bodyText().contains("\"currentBalance\":-2.50");
 	}
 
 	@Test

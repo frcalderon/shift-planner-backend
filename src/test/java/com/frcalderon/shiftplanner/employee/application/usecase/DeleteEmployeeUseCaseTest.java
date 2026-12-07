@@ -30,7 +30,7 @@ class DeleteEmployeeUseCaseTest {
 
 	private final Instant now = Instant.parse("2026-10-19T10:00:00Z");
 	private final Employee existing = new Employee(UUID.randomUUID(), "Ana", "ana@example.com",
-			new BigDecimal("40.00"), new Audit(now, "system", now, "system", 2L));
+			new BigDecimal("40.00"), null, new Audit(now, "system", now, "system", 2L));
 
 	@Test
 	void deletesTheEmployeeWithTheVersionSentByTheClient() {
@@ -39,7 +39,7 @@ class DeleteEmployeeUseCaseTest {
 		new DeleteEmployeeUseCase(employees, new EmployeeMapperImpl()).delete(existing.id(), 5);
 
 		verify(employees).delete(new Employee(existing.id(), "Ana", "ana@example.com", new BigDecimal("40.00"),
-				new Audit(now, "system", now, "system", 5L)));
+				null, new Audit(now, "system", now, "system", 5L)));
 	}
 
 	@Test

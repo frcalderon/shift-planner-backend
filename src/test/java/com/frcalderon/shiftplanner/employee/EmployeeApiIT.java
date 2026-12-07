@@ -2,6 +2,7 @@ package com.frcalderon.shiftplanner.employee;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.math.BigDecimal;
 import java.net.URI;
 import java.util.List;
 import java.util.UUID;
@@ -22,6 +23,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.client.RestTestClient;
 
 import com.frcalderon.shiftplanner.IntegrationTest;
+import com.frcalderon.shiftplanner.balance.application.usecase.ApplyBalanceMovementUseCase;
+import com.frcalderon.shiftplanner.balance.domain.BalanceMovement;
+import com.frcalderon.shiftplanner.balance.domain.BalanceMovementType;
 
 @IntegrationTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureRestTestClient
@@ -35,9 +39,12 @@ class EmployeeApiIT {
 	@Autowired
 	private JdbcTemplate jdbc;
 
+	@Autowired
+	private ApplyBalanceMovementUseCase applyMovement;
+
 	@BeforeEach
 	void cleanEmployees() {
-		jdbc.execute("truncate table employees");
+		jdbc.execute("truncate table employees cascade");
 	}
 
 	@Test
@@ -71,6 +78,41 @@ class EmployeeApiIT {
 		client.get().uri(location).exchange().expectStatus().isNotFound()
 				.expectHeader().contentTypeCompatibleWith(PROBLEM_JSON);
 		delete(location, "1").expectStatus().isNotFound();
+	}
+
+	@Test
+	void currentBalanceIsReadOnlyAndIndependentOfPutAndVersion() {
+		var location = create("Ana", "ana@example.com", "10");
+		var id = UUID.fromString(location.getPath().substring(location.getPath().lastIndexOf('/') + 1));
+		client.get().uri(location).exchange().expectBody().jsonPath("$.currentBalance").isEqualTo(0);
+		assertThat(new String(client.get().uri(location).exchange().expectBody().returnResult()
+				.getResponseBodyContent())).contains("\"currentBalance\":0.00");
+
+		applyMovement.apply(new BalanceMovement(null, id, new BigDecimal("2.5"), BalanceMovementType.MANUAL_ADJUSTMENT,
+				"Correction", null, null, null, null, null));
+
+		client.get().uri(location).exchange().expectBody().jsonPath("$.currentBalance").isEqualTo(2.5)
+				.jsonPath("$.version").isEqualTo(0);
+		client.put().uri(location).header("If-Match", "0").contentType(MediaType.APPLICATION_JSON)
+				.body("{\"name\":\"Ana B\",\"email\":\"ana@example.com\",\"defaultContractedHours\":10,"
+						+ "\"currentBalance\":99}")
+				.exchange().expectStatus().isOk()
+				.expectBody().jsonPath("$.currentBalance").isEqualTo(2.5).jsonPath("$.version").isEqualTo(1);
+		client.get().uri(location).exchange().expectBody().jsonPath("$.currentBalance").isEqualTo(2.5);
+	}
+
+	@Test
+	void deletingAnEmployeeWithBalanceMovementsReturns409() {
+		var location = create("Ana", "ana@example.com", "10");
+		var id = UUID.fromString(location.getPath().substring(location.getPath().lastIndexOf('/') + 1));
+		applyMovement.apply(new BalanceMovement(null, id, BigDecimal.ONE, BalanceMovementType.MANUAL_ADJUSTMENT,
+				"Correction", null, null, null, null, null));
+
+		delete(location, "0").expectStatus().isEqualTo(409)
+				.expectHeader().contentTypeCompatibleWith(PROBLEM_JSON)
+				.expectBody().jsonPath("$.code").isEqualTo("EMPLOYEE_HAS_BALANCE_MOVEMENTS")
+				.jsonPath("$.employeeId").isEqualTo(id.toString());
+		client.get().uri(location).exchange().expectStatus().isOk();
 	}
 
 	@Test
