@@ -54,7 +54,7 @@ class WeekOverviewApiIT {
 
 	@Test
 	void threeEmployeesWithSplitShiftAndQuarterHoursCheckEveryTotal() {
-		putOverride(storeId, 2026, 43, "10:00", "20:00");
+		putOverride(storeId, 2026, 43, "09:00", "21:00");
 		var ana = createAssignment(storeId, "Ana", "ana@example.com", "8", 2026, 43);
 		shift(ana, 1, "09:00", "13:00");
 		shift(ana, 1, "17:00", "21:00");
@@ -77,7 +77,7 @@ class WeekOverviewApiIT {
 				.jsonPath("$.schedule.source").isEqualTo("OVERRIDE")
 				.jsonPath("$.schedule.week").isEqualTo(43)
 				.jsonPath("$.schedule.days.length()").isEqualTo(7)
-				.jsonPath("$.schedule.days[0].opensAt").isEqualTo("10:00")
+				.jsonPath("$.schedule.days[0].opensAt").isEqualTo("09:00")
 				.jsonPath("$.schedule.days[6].closed").isEqualTo(true)
 				.jsonPath("$.assignments.length()").isEqualTo(3)
 				.jsonPath("$.assignments[0].id").isEqualTo(ana)
@@ -185,9 +185,14 @@ class WeekOverviewApiIT {
 	}
 
 	private String createStore(String name) {
-		return id(client.post().uri("/api/v1/stores").contentType(MediaType.APPLICATION_JSON)
+		var store = id(client.post().uri("/api/v1/stores").contentType(MediaType.APPLICATION_JSON)
 				.body("{\"name\":\"" + name + "\"}").exchange().expectStatus().isCreated().expectBody()
 				.returnResult().getResponseBodyContent());
+		var days = IntStream.rangeClosed(1, 7).mapToObj(d -> ("{\"dayOfWeek\":%d,\"closed\":false,"
+				+ "\"opensAt\":\"00:00\",\"closesAt\":\"23:45\"}").formatted(d)).collect(Collectors.joining(","));
+		client.put().uri("/api/v1/stores/{id}/default-hours", store).contentType(MediaType.APPLICATION_JSON)
+				.body("{\"days\":[" + days + "]}").exchange().expectStatus().isOk();
+		return store;
 	}
 
 	private void putOverride(String store, int year, int week, String opensAt, String closesAt) {

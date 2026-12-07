@@ -36,7 +36,9 @@ import com.frcalderon.shiftplanner.planning.domain.Shift;
 import com.frcalderon.shiftplanner.planning.domain.exception.AssignmentNotFoundException;
 import com.frcalderon.shiftplanner.planning.domain.exception.InvalidShiftException;
 import com.frcalderon.shiftplanner.planning.domain.exception.ShiftNotFoundException;
+import com.frcalderon.shiftplanner.planning.domain.exception.ShiftOutsideStoreHoursException;
 import com.frcalderon.shiftplanner.planning.domain.exception.ShiftOverlapException;
+import com.frcalderon.shiftplanner.planning.domain.exception.StoreClosedException;
 import com.frcalderon.shiftplanner.shared.domain.Audit;
 import com.frcalderon.shiftplanner.shared.infrastructure.config.SecurityConfig;
 
@@ -157,6 +159,30 @@ class ShiftControllerTest {
 		given(createShift.create(any(), any(), any(), any())).willThrow(new AssignmentNotFoundException(assignmentId));
 
 		assertThat(post(body(assignmentId, 1, "09:00", "18:00"))).hasStatus(404).hasContentType(PROBLEM_JSON);
+	}
+
+	@Test
+	void postOnAClosedDayReturns409() {
+		given(createShift.create(any(), any(), any(), any())).willThrow(new StoreClosedException(DayOfWeek.SUNDAY));
+
+		var result = post(body(assignmentId, 7, "09:00", "13:00"));
+
+		assertThat(result).hasStatus(409).hasContentType(PROBLEM_JSON);
+		assertThat(result).bodyJson().extractingPath("$.code").isEqualTo("STORE_CLOSED");
+		assertThat(result).bodyJson().extractingPath("$.dayOfWeek").isEqualTo(7);
+	}
+
+	@Test
+	void putOutsideStoreHoursReturns409WithTheOpeningHours() {
+		given(updateShift.update(any(), anyLong(), any(), any(), any())).willThrow(
+				new ShiftOutsideStoreHoursException(DayOfWeek.MONDAY, LocalTime.of(9, 0), LocalTime.of(21, 0)));
+
+		var result = put("0", "{\"dayOfWeek\":1,\"startTime\":\"07:00\",\"endTime\":\"10:00\"}");
+
+		assertThat(result).hasStatus(409).hasContentType(PROBLEM_JSON);
+		assertThat(result).bodyJson().extractingPath("$.code").isEqualTo("SHIFT_OUTSIDE_STORE_HOURS");
+		assertThat(result).bodyJson().extractingPath("$.opensAt").isEqualTo("09:00");
+		assertThat(result).bodyJson().extractingPath("$.closesAt").isEqualTo("21:00");
 	}
 
 	@Test

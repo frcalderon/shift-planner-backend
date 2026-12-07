@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.UUID;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -43,6 +45,7 @@ class ShiftApiIT {
 		storeId = id(client.post().uri("/api/v1/stores").contentType(MediaType.APPLICATION_JSON)
 				.body("{\"name\":\"Centro\"}").exchange().expectStatus().isCreated().expectBody()
 				.returnResult().getResponseBodyContent());
+		openAllWeek(storeId);
 		employeeId = createEmployee("Ana", "ana@example.com");
 		assignmentId = createAssignment(employeeId, 43);
 	}
@@ -121,6 +124,62 @@ class ShiftApiIT {
 	}
 
 	@Test
+	void closedDayAndOutsideHoursAreRejectedAndEdgesAreAllowed() {
+		setDefaultHours(storeId, "09:00", "21:00", 7);
+
+		post(assignmentId, 7, "10:00", "12:00").expectStatus().isEqualTo(409)
+				.expectHeader().contentTypeCompatibleWith(PROBLEM_JSON).expectBody()
+				.jsonPath("$.code").isEqualTo("STORE_CLOSED")
+				.jsonPath("$.dayOfWeek").isEqualTo(7);
+		post(assignmentId, 1, "08:45", "12:00").expectStatus().isEqualTo(409).expectBody()
+				.jsonPath("$.code").isEqualTo("SHIFT_OUTSIDE_STORE_HOURS")
+				.jsonPath("$.dayOfWeek").isEqualTo(1)
+				.jsonPath("$.opensAt").isEqualTo("09:00")
+				.jsonPath("$.closesAt").isEqualTo("21:00");
+		post(assignmentId, 1, "18:00", "21:15").expectStatus().isEqualTo(409);
+		post(assignmentId, 1, "09:00", "21:00").expectStatus().isCreated();
+		assertThat(jdbc.queryForObject("select count(*) from shifts", Integer.class)).isEqualTo(1);
+	}
+
+	@Test
+	void weekOverrideWinsOverTheDefaultHoursAndStoreHoursAreCheckedBeforeOverlap() {
+		setDefaultHours(storeId, "09:00", "21:00", 7);
+		var override = "{\"days\":[" + IntStream.rangeClosed(1, 7).mapToObj(d -> d == 1
+				? "{\"dayOfWeek\":1,\"closed\":false,\"opensAt\":\"12:00\",\"closesAt\":\"16:00\"}"
+				: "{\"dayOfWeek\":%d,\"closed\":true}".formatted(d)).collect(Collectors.joining(",")) + "]}";
+		client.put().uri("/api/v1/stores/" + storeId + "/schedules/2026/43").contentType(MediaType.APPLICATION_JSON)
+				.body(override).exchange().expectStatus().isOk();
+
+		post(assignmentId, 1, "09:00", "13:00").expectStatus().isEqualTo(409).expectBody()
+				.jsonPath("$.code").isEqualTo("SHIFT_OUTSIDE_STORE_HOURS")
+				.jsonPath("$.opensAt").isEqualTo("12:00");
+		post(assignmentId, 2, "12:00", "14:00").expectStatus().isEqualTo(409).expectBody()
+				.jsonPath("$.code").isEqualTo("STORE_CLOSED");
+		var id = id(post(assignmentId, 1, "12:00", "16:00").expectStatus().isCreated().expectBody()
+				.returnResult().getResponseBodyContent());
+		post(assignmentId, 1, "11:00", "13:00").expectStatus().isEqualTo(409).expectBody()
+				.jsonPath("$.code").isEqualTo("SHIFT_OUTSIDE_STORE_HOURS");
+		put(id, "0", 1, "12:00", "17:00").expectStatus().isEqualTo(409).expectBody()
+				.jsonPath("$.code").isEqualTo("SHIFT_OUTSIDE_STORE_HOURS");
+		put(id, "0", 3, "12:00", "14:00").expectStatus().isEqualTo(409).expectBody()
+				.jsonPath("$.code").isEqualTo("STORE_CLOSED");
+		put(id, "0", 1, "13:00", "15:00").expectStatus().isOk();
+	}
+
+	@Test
+	void storeWithoutConfiguredHoursIsClosed() {
+		var bare = id(client.post().uri("/api/v1/stores").contentType(MediaType.APPLICATION_JSON)
+				.body("{\"name\":\"Sin horario\"}").exchange().expectStatus().isCreated().expectBody()
+				.returnResult().getResponseBodyContent());
+		var assignment = id(client.post().uri("/api/v1/stores/" + bare + "/weeks/2026/43/assignments")
+				.contentType(MediaType.APPLICATION_JSON).body("{\"employeeId\":\"" + employeeId + "\"}")
+				.exchange().expectStatus().isCreated().expectBody().returnResult().getResponseBodyContent());
+
+		post(assignment, 1, "09:00", "13:00").expectStatus().isEqualTo(409).expectBody()
+				.jsonPath("$.code").isEqualTo("STORE_CLOSED");
+	}
+
+	@Test
 	void overlappingShiftsAreRejectedWithTheConflictingId() {
 		var first = id(post(assignmentId, 1, "10:00", "14:00").expectStatus().isCreated().expectBody()
 				.returnResult().getResponseBodyContent());
@@ -142,6 +201,7 @@ class ShiftApiIT {
 		var otherStore = id(client.post().uri("/api/v1/stores").contentType(MediaType.APPLICATION_JSON)
 				.body("{\"name\":\"Norte\"}").exchange().expectStatus().isCreated().expectBody()
 				.returnResult().getResponseBodyContent());
+		openAllWeek(otherStore);
 		var elsewhere = id(client.post().uri("/api/v1/stores/" + otherStore + "/weeks/2026/43/assignments")
 				.contentType(MediaType.APPLICATION_JSON).body("{\"employeeId\":\"" + employeeId + "\"}")
 				.exchange().expectStatus().isCreated().expectBody().returnResult().getResponseBodyContent());
@@ -299,6 +359,19 @@ class ShiftApiIT {
 
 	private RestTestClient.ResponseSpec delete(String id, String ifMatch) {
 		return client.delete().uri("/api/v1/shifts/" + id).header("If-Match", ifMatch).exchange();
+	}
+
+	private void setDefaultHours(String store, String opensAt, String closesAt, int closedDay) {
+		var days = IntStream.rangeClosed(1, 7).mapToObj(d -> d == closedDay
+				? "{\"dayOfWeek\":%d,\"closed\":true}".formatted(d)
+				: "{\"dayOfWeek\":%d,\"closed\":false,\"opensAt\":\"%s\",\"closesAt\":\"%s\"}"
+						.formatted(d, opensAt, closesAt)).collect(Collectors.joining(","));
+		client.put().uri("/api/v1/stores/" + store + "/default-hours").contentType(MediaType.APPLICATION_JSON)
+				.body("{\"days\":[" + days + "]}").exchange().expectStatus().isOk();
+	}
+
+	private void openAllWeek(String store) {
+		setDefaultHours(store, "00:00", "23:45", 0);
 	}
 
 	private static String id(byte[] body) {

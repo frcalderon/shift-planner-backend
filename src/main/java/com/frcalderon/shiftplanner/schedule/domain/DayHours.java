@@ -30,6 +30,10 @@ public record DayHours(DayOfWeek day, boolean closed, LocalTime opensAt, LocalTi
 		}
 	}
 
+	public boolean contains(LocalTime start, LocalTime end) {
+		return !closed && !start.isBefore(opensAt) && !end.isAfter(closesAt);
+	}
+
 	public static DayHours closed(DayOfWeek day) {
 		return new DayHours(day, true, null, null);
 	}

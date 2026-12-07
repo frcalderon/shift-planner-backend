@@ -30,6 +30,14 @@ class WeeklyHoursTest {
 	}
 
 	@Test
+	void forDayFindsTheDayRegardlessOfInputOrder() {
+		var shuffled = week();
+		Collections.reverse(shuffled);
+
+		assertThat(new WeeklyHours(shuffled).forDay(DayOfWeek.WEDNESDAY).day()).isEqualTo(DayOfWeek.WEDNESDAY);
+	}
+
+	@Test
 	void allClosedHasSevenClosedDays() {
 		assertThat(WeeklyHours.allClosed().days()).hasSize(7).allMatch(DayHours::closed);
 	}

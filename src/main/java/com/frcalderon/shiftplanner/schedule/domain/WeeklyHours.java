@@ -29,6 +29,10 @@ public record WeeklyHours(List<DayHours> days) {
 		days = days.stream().sorted(Comparator.comparing(DayHours::day)).toList();
 	}
 
+	public DayHours forDay(DayOfWeek day) {
+		return days.get(day.ordinal());
+	}
+
 	public static WeeklyHours allClosed() {
 		return new WeeklyHours(Arrays.stream(DayOfWeek.values()).map(DayHours::closed).toList());
 	}
