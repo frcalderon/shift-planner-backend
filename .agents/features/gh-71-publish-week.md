@@ -1,6 +1,6 @@
 ---
 slug: gh-71-publish-week
-state: ready  # draft | planned | implementing | checking | ready | closed | needs-decision
+state: closed  # draft | planned | implementing | checking | ready | closed | needs-decision
 size: L
 risk: medium            # migracion aditiva, contrato REST aditivo, concurrencia con edicion/cierre, PII en emails
 plan_approved: yes
@@ -179,3 +179,4 @@ notas: ConcurrencyIT no libera el lock en finally si falla la espera (acotado a 
 - 2026-12-08 — fase 2 hecha (vista semanal con estado de publicación, cambios y removidos; `./mvnw verify` verde: 587 unitarios + 335 IT) en `49fc8e5`.
 - 2026-12-08 — fase 3 hecha (emails de publicación: builder, `EmailDelivery`, listener, tests; `./mvnw verify` verde: 597 unitarios + 340 IT) en `ec30119`.
 - 2026-12-08 — ronda de correccion de la revision: texto del email por estado de cada destinatario (`firstTime` en `Recipient`, sin `republication` en el evento; D6/D12/D15), `WeekPublicationConcurrencyIT` demuestra el solape con `pg_locks`, nuevo `WeekPublicationJpaAdapterIT`.
+- 2026-12-08 — mergeado en `develop` en la PR #72 (merge `7c94b5d`); documento cerrado.
