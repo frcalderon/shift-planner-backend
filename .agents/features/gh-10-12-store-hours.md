@@ -1,6 +1,6 @@
 ---
 slug: gh-10-12-store-hours
-state: ready  # draft | planned | implementing | checking | ready | closed | needs-decision
+state: closed  # draft | planned | implementing | checking | ready | closed | needs-decision
 size: L                 # S | M | L
 risk: medium            # low | medium | high
 plan_approved: yes       # yes cuando el usuario aprueba el plan
@@ -212,3 +212,5 @@ Rama `feature/GH-12-effective-schedule`. Parte de `develop` con #10 y #11 mergea
 - Rebasado sobre develop `0d6b211` (#20).
 - Tests: 276 unit + 116 IT (`./mvnw clean verify` en verde).
 - Tras la revisión, rebase automático sobre `0d6b211` sin conflictos. El orquestador verificó que el cambio es equivalente al revisado (solo la spec coincide con develop y su diff es solo de adiciones; la única línea borrada es el `assignableTypes` del handler ya revisado). El hash cambia porque `git diff --binary` incluye los blobs base. Nuevo candidato `cb7c5a205adab9a9` (base `0d6b211`). Tests: 276 unit + 116 IT.
+
+- 2026-12-08 — Cerrado: todas las issues del documento mergeadas en develop.

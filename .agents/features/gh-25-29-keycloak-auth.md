@@ -1,6 +1,6 @@
 ---
 slug: gh-25-29-keycloak-auth
-state: ready          # draft | planned | implementing | checking | ready | closed | needs-decision
+state: closed          # draft | planned | implementing | checking | ready | closed | needs-decision
 size: L                 # S | M | L
 risk: high              # low | medium | high
 plan_approved: yes      # aprobado por el orquestador por delegación del usuario
@@ -346,3 +346,5 @@ Ninguno. Resueltos el 2026-12-07: listado de managers vía Admin API (#29) y #26
 - Candidato `bda238b274afca56` (base `ef55c62`), revisión opus riesgo high: approved-with-notes, sin bloqueantes. Aislamiento verificado en todos los casos de uso de store, schedule, planning y week (comprobación antes de leer o escribir; `GetWeekPlanUseCase` comprueba por sí mismo); 403 antes que 404 para tiendas; listado filtrado en la consulta; listener asíncrono sin usuario no bloqueado y sin ruta HTTP sin rol; secreto de Keycloak por entorno, cuenta de servicio de solo lectura, oauth2-client sin `oauth2Login`, 503 genérico.
 - Corrección única: PUT idempotente (`on conflict do nothing`); `storeIds` con null y `managerId` inválido → 400; ids no UUID nunca llegan a la Admin API (404); llamadas a Keycloak fuera de la transacción (`ManagerStoresReplacer`); comprobación de rol efectivo (composite) por usuario; limitación del listado (solo rol directo) documentada; redacción de AGENTS.md sobre 404/403 por id; comentario del caso sin usuario en `StoreAccessGuard`. Candidato final `4e977afb79761e9f` (verificado por el orquestador).
 - Tests: 866 (550 unit + 316 IT), incl. ITs con Keycloak real.
+
+- 2026-12-08 — Cerrado: todas las issues del documento mergeadas en develop.
