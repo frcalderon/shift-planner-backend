@@ -160,7 +160,7 @@ com.frcalderon.shiftplanner
   segunda comparación): `published`, `publishedAt`/`publishedBy` (null sin publicar), `changedSincePublication` de semana (algún `NEW`/`UPDATED`/`REMOVED`) y por
   asignación (`NEW`/`UPDATED`), siempre `false` si nunca se publicó, y `removedEmployees [{employeeId, employeeName}]` con los nombres en una sola consulta por lote
   y solo si hay removidos (+1 consulta fija de publicación, +1 opcional).
-- Contexto `notification` (hoja del grafo: depende de `week` (solo `WeekClosedEvent`), `planning`, `employee` y `store`; nadie
+- Contexto `notification` (hoja del grafo: depende de `week` (solo `WeekClosedEvent`, `WeekPublishedEvent` y `PublishedEmployee/Shift`), `planning`, `employee` y `store`; nadie
   depende de él; #45): al cerrar una semana envía un email en español (texto y HTML, todo el texto en
   `application/service/WeeklyScheduleEmailBuilder`) a cada empleado del evento, también con diferencia 0, con turnos por día,
   contratadas/planificadas/diferencia y saldo actual (leído tras el commit). `WeekClosedNotificationListener` es
@@ -175,6 +175,13 @@ com.frcalderon.shiftplanner
   `management.health.mail.enabled=false` para que un SMTP caído no ponga la salud en DOWN. En `dev` está activado contra Mailpit
   (`docker-compose.yml`, solo loopback; SMTP 1025, UI `http://localhost:8025`). Tests: `WeekClosureEmailIT` usa GreenMail
   (`greenmail-junit5`, versión fijada en `pom.xml`) y awaitility.
+  Publicación (#71): `WeekPublishedNotificationListener` (`@Async @TransactionalEventListener(AFTER_COMMIT)`) envía a cada destinatario del
+  `WeekPublishedEvent` lo publicado que lleva el evento (turnos y horas; no relee el plan, porque una semana publicada sigue editable) y solo
+  relee tienda y empleados (nombre/email) tras el commit. Dos emails en español, sin saldo ni diferencia, en `WeeklyScheduleEmailBuilder`:
+  `buildPublished` (`SCHEDULE`: turnos por día, libres, contratadas/planificadas) y `buildNoShifts` (`NO_SHIFTS`: "no tienes turnos esta
+  semana" y, si es republicación, "ya no tienes turnos"); la republicación cambia el asunto a `Tu horario actualizado de la semana ...`.
+  El bucle de envío con `RetryTemplate` (3 intentos, 1 s y 4 s), el aislamiento por empleado y el log sin PII viven en
+  `application/service/EmailDelivery`, que usan ambos listeners. Mismo best effort que el cierre (sin outbox: republicar sin cambios no reenvía).
   Cambios de horario con turnos (#17): `schedule/application/service/ScheduleChangeGuard` rechaza con 409 `SCHEDULE_CONFLICTS_WITH_SHIFTS` (extra `shiftIds`, lista de UUID) que el nuevo horario deje turnos fuera de horas. Default hours: semana ISO actual (`Clock`) y futuras de la tienda, sin override propio y no cerradas; reemplazar override: esa semana contra el nuevo horario; borrar override: esa semana contra el horario por defecto (sin configurar = cerrado). `schedule` lee los turnos por el puerto `ScheduledShiftsQuery` (`schedule/domain/repository`), implementado en `planning/infrastructure/adapter/out/jpa/ScheduledShiftsJpaAdapter` (solo `planning -> schedule`). Orden en override: 404 → `WEEK_CLOSED` → conflicto. Riesgo aceptado: guardar un turno a la vez que se reduce el horario puede escapar a la comprobación (no hay bloqueo cruzado entre `ShiftRules` y el guard); ventana pequeña. `findByStoreFromWeek` carga en una sola consulta todos los turnos futuros de la tienda (aceptado; índice `ix_weekly_assignments_store_week`).
 - Seguridad (#27): resource server OAuth2 sin estado (`shared/infrastructure/config/SecurityConfig`, `@EnableMethodSecurity`).
   Todo exige `Authorization: Bearer` salvo `/actuator/health/**` y, solo con `springdoc.swagger-ui.enabled=true`,

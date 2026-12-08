@@ -22,6 +22,7 @@ import org.springframework.core.retry.RetryTemplate;
 
 import com.frcalderon.shiftplanner.employee.application.usecase.ListEmployeesByIdUseCase;
 import com.frcalderon.shiftplanner.employee.domain.Employee;
+import com.frcalderon.shiftplanner.notification.application.service.EmailDelivery;
 import com.frcalderon.shiftplanner.notification.application.service.WeeklyScheduleEmailBuilder;
 import com.frcalderon.shiftplanner.notification.domain.EmailMessage;
 import com.frcalderon.shiftplanner.notification.domain.EmailSender;
@@ -67,7 +68,7 @@ class WeekClosedNotificationListenerTest {
 		var retry = new RetryTemplate(
 				RetryPolicy.builder().maxRetries(2).delay(Duration.ofMillis(1)).multiplier(2).build());
 		listener = new WeekClosedNotificationListener(getStore, getWeekPlan, listEmployees,
-				new WeeklyScheduleEmailBuilder(), sender, retry);
+				new WeeklyScheduleEmailBuilder(), new EmailDelivery(sender, retry));
 
 		var ana = employee("Ana");
 		var bea = employee("Bea");
@@ -108,12 +109,12 @@ class WeekClosedNotificationListenerTest {
 	void recoversWhenALaterAttemptSucceeds() {
 		var failures = new int[] { 2 };
 		var flaky = new WeekClosedNotificationListener(getStore, getWeekPlan, listEmployees,
-				new WeeklyScheduleEmailBuilder(), message -> {
+				new WeeklyScheduleEmailBuilder(), new EmailDelivery(message -> {
 					if (failures[0]-- > 0) {
 						throw new IllegalStateException("boom");
 					}
 					sent.add(message);
-				}, new RetryTemplate(RetryPolicy.builder().maxRetries(2).delay(Duration.ofMillis(1)).build()));
+				}, new RetryTemplate(RetryPolicy.builder().maxRetries(2).delay(Duration.ofMillis(1)).build())));
 
 		flaky.on(event);
 

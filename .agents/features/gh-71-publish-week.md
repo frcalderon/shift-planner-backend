@@ -136,10 +136,10 @@ los cambios desde la ultima publicacion a nivel de semana y de asignacion. El em
   - `WeekClosedNotificationListenerTest` sigue verde
   - `WeekPublicationEmailIT` (GreenMail + awaitility): primera publicacion de 3 empleados → 3 emails con contenido; republicacion tras editar uno y borrar otro → 2 emails (horario actualizado y "ya no tienes turnos"); sin cambios → ninguno; SMTP parado → 201 y publicacion persistida
   - `WeekClosureEmailIT` sigue verde (email de cierre intacto)
-- [ ] Builder y `EmailDelivery`
-- [ ] Listener
-- [ ] Tests y `AGENTS.md`
-- [ ] `./mvnw verify` verde. Hecho cuando: criterios de email verificados; PR con `Closes #71`
+- [x] Builder y `EmailDelivery`
+- [x] Listener
+- [x] Tests y `AGENTS.md`
+- [x] `./mvnw verify` verde. Hecho cuando: criterios de email verificados; PR con `Closes #71`
 
 Las fases 2 y 3 son independientes entre si; ambas dependen de la 1. Una sola PR al final (o una por fase, a elegir).
 
