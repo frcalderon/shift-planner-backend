@@ -3,10 +3,13 @@ package com.frcalderon.shiftplanner.planning.application.rule;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 import java.math.BigDecimal;
@@ -37,6 +40,9 @@ import com.frcalderon.shiftplanner.schedule.domain.WeeklyHours;
 import com.frcalderon.shiftplanner.shared.domain.IsoWeek;
 import com.frcalderon.shiftplanner.shared.domain.WeekLockGuard;
 import com.frcalderon.shiftplanner.shared.domain.exception.WeekClosedException;
+import com.frcalderon.shiftplanner.store.application.StoreAccessGuard;
+import com.frcalderon.shiftplanner.store.application.usecase.GetStoreUseCase;
+import com.frcalderon.shiftplanner.store.domain.Store;
 
 @ExtendWith(MockitoExtension.class)
 class ShiftRulesTest {
@@ -53,6 +59,15 @@ class ShiftRulesTest {
 	@Mock
 	private WeekLockGuard weekLock;
 
+	@Mock
+	private StoreAccessGuard storeAccess;
+
+	@Mock
+	private GetStoreUseCase getStore;
+
+	private final UUID otherStoreId = UUID.randomUUID();
+	private final java.util.Map<UUID, UUID> storeByAssignment = new java.util.HashMap<>();
+
 	private final IsoWeek week = new IsoWeek(2026, 43);
 	private final WeeklyAssignment assignment = new WeeklyAssignment(UUID.randomUUID(), UUID.randomUUID(),
 			UUID.randomUUID(), week, BigDecimal.TEN, null);
@@ -60,6 +75,15 @@ class ShiftRulesTest {
 	@BeforeEach
 	void storeIsOpenAllDay() {
 		givenSchedule(Source.DEFAULT, null);
+		lenient().when(assignments.findById(any())).thenAnswer(call -> {
+			UUID id = call.getArgument(0);
+			return java.util.Optional.ofNullable(storeByAssignment.get(id)).map(storeId -> new WeeklyAssignment(id,
+					storeId, assignment.employeeId(), week, BigDecimal.TEN, null));
+		});
+		lenient().when(storeAccess.canAccess(any())).thenReturn(true);
+		lenient().when(getStore.get(otherStoreId)).thenReturn(new Store(otherStoreId, "Centro", null, null));
+		lenient().when(getStore.get(assignment.storeId()))
+				.thenReturn(new Store(assignment.storeId(), "Norte", null, null));
 	}
 
 	private void givenSchedule(Source source, DayHours monday) {
@@ -73,7 +97,7 @@ class ShiftRulesTest {
 	}
 
 	private ShiftRules rules() {
-		return new ShiftRules(schedules, shifts, assignments, weekLock);
+		return new ShiftRules(schedules, shifts, assignments, weekLock, storeAccess, getStore);
 	}
 
 	private Shift shift(UUID id, UUID assignmentId, DayOfWeek day, int startHour, int endHour) {
@@ -85,7 +109,13 @@ class ShiftRulesTest {
 	}
 
 	private Shift existing(DayOfWeek day, int startHour, int endHour) {
-		return shift(UUID.randomUUID(), UUID.randomUUID(), day, startHour, endHour);
+		var other = shift(UUID.randomUUID(), UUID.randomUUID(), day, startHour, endHour);
+		givenAssignmentInStore(other, otherStoreId);
+		return other;
+	}
+
+	private void givenAssignmentInStore(Shift shift, UUID storeId) {
+		storeByAssignment.put(shift.assignmentId(), storeId);
 	}
 
 	@Test
@@ -256,6 +286,52 @@ class ShiftRulesTest {
 		assertThatThrownBy(() -> rules().check(assignment, candidate(DayOfWeek.MONDAY, 10, 14)))
 				.isInstanceOfSatisfying(ShiftOverlapException.class,
 						ex -> assertThat(ex.properties()).containsEntry("conflictingShiftId", first.id()));
+	}
+
+	@Test
+	void overlapInAnAccessibleStoreReportsTheStoreDayAndTimes() {
+		var other = existing(DayOfWeek.MONDAY, 12, 16);
+		given(shifts.findByEmployeeAndWeek(assignment.employeeId(), week)).willReturn(List.of(other));
+
+		assertThatThrownBy(() -> rules().check(assignment, candidate(DayOfWeek.MONDAY, 10, 14)))
+				.isInstanceOfSatisfying(ShiftOverlapException.class, ex -> assertThat(ex.properties())
+						.containsEntry("conflictingShiftId", other.id())
+						.containsEntry("conflictingStoreId", otherStoreId)
+						.containsEntry("conflictingStoreName", "Centro")
+						.containsEntry("conflictingDayOfWeek", 1)
+						.containsEntry("conflictingStartTime", "12:00")
+						.containsEntry("conflictingEndTime", "16:00")
+						.containsEntry("conflictingStoreHidden", false));
+	}
+
+	@Test
+	void overlapInTheSameStoreReportsThatStore() {
+		var other = shift(UUID.randomUUID(), UUID.randomUUID(), DayOfWeek.MONDAY, 12, 16);
+		givenAssignmentInStore(other, assignment.storeId());
+		given(shifts.findByEmployeeAndWeek(assignment.employeeId(), week)).willReturn(List.of(other));
+
+		assertThatThrownBy(() -> rules().check(assignment, candidate(DayOfWeek.MONDAY, 10, 14)))
+				.isInstanceOfSatisfying(ShiftOverlapException.class, ex -> assertThat(ex.properties())
+						.containsEntry("conflictingStoreId", assignment.storeId())
+						.containsEntry("conflictingStoreName", "Norte"));
+	}
+
+	@Test
+	void overlapInAStoreTheUserCannotAccessOmitsTheStoreAndSetsTheFlag() {
+		var other = existing(DayOfWeek.MONDAY, 12, 16);
+		given(storeAccess.canAccess(otherStoreId)).willReturn(false);
+		given(shifts.findByEmployeeAndWeek(assignment.employeeId(), week)).willReturn(List.of(other));
+
+		assertThatThrownBy(() -> rules().check(assignment, candidate(DayOfWeek.MONDAY, 10, 14)))
+				.isInstanceOfSatisfying(ShiftOverlapException.class, ex -> {
+					assertThat(ex.properties()).doesNotContainKeys("conflictingStoreId", "conflictingStoreName")
+							.containsEntry("conflictingShiftId", other.id())
+							.containsEntry("conflictingDayOfWeek", 1)
+							.containsEntry("conflictingStartTime", "12:00")
+							.containsEntry("conflictingEndTime", "16:00")
+							.containsEntry("conflictingStoreHidden", true);
+				});
+		verify(getStore, never()).get(otherStoreId);
 	}
 
 }

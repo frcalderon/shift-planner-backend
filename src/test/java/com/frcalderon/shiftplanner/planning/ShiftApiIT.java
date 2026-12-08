@@ -187,7 +187,13 @@ class ShiftApiIT {
 		post(assignmentId, 1, "13:00", "17:00").expectStatus().isEqualTo(409)
 				.expectHeader().contentTypeCompatibleWith(PROBLEM_JSON).expectBody()
 				.jsonPath("$.code").isEqualTo("SHIFT_OVERLAP")
-				.jsonPath("$.conflictingShiftId").isEqualTo(first);
+				.jsonPath("$.conflictingShiftId").isEqualTo(first)
+				.jsonPath("$.conflictingStoreId").isEqualTo(storeId)
+				.jsonPath("$.conflictingStoreName").isEqualTo("Centro")
+				.jsonPath("$.conflictingDayOfWeek").isEqualTo(1)
+				.jsonPath("$.conflictingStartTime").isEqualTo("10:00")
+				.jsonPath("$.conflictingEndTime").isEqualTo("14:00")
+				.jsonPath("$.conflictingStoreHidden").isEqualTo(false);
 		post(assignmentId, 1, "11:00", "12:00").expectStatus().isEqualTo(409);
 		post(assignmentId, 1, "08:00", "20:00").expectStatus().isEqualTo(409);
 		post(assignmentId, 1, "14:00", "18:00").expectStatus().isCreated();
@@ -212,8 +218,20 @@ class ShiftApiIT {
 
 		post(elsewhere, 3, "12:00", "16:00").expectStatus().isEqualTo(409).expectBody()
 				.jsonPath("$.code").isEqualTo("SHIFT_OVERLAP")
-				.jsonPath("$.conflictingShiftId").isEqualTo(inCentro);
-		post(elsewhere, 3, "13:00", "16:00").expectStatus().isCreated();
+				.jsonPath("$.conflictingShiftId").isEqualTo(inCentro)
+				.jsonPath("$.conflictingStoreId").isEqualTo(storeId)
+				.jsonPath("$.conflictingStoreName").isEqualTo("Centro")
+				.jsonPath("$.conflictingDayOfWeek").isEqualTo(3)
+				.jsonPath("$.conflictingStartTime").isEqualTo("09:00")
+				.jsonPath("$.conflictingEndTime").isEqualTo("13:00");
+		var norteShift = id(post(elsewhere, 3, "13:00", "16:00").expectStatus().isCreated().expectBody()
+				.returnResult().getResponseBodyContent());
+		put(norteShift, "0", 3, "12:00", "16:00").expectStatus().isEqualTo(409).expectBody()
+				.jsonPath("$.code").isEqualTo("SHIFT_OVERLAP")
+				.jsonPath("$.conflictingShiftId").isEqualTo(inCentro)
+				.jsonPath("$.conflictingStoreId").isEqualTo(storeId)
+				.jsonPath("$.conflictingStoreName").isEqualTo("Centro")
+				.jsonPath("$.conflictingEndTime").isEqualTo("13:00");
 		post(nextWeek, 3, "09:00", "13:00").expectStatus().isCreated();
 		post(otherEmployee, 3, "09:00", "13:00").expectStatus().isCreated();
 	}
@@ -228,7 +246,9 @@ class ShiftApiIT {
 		put(id, "0", 1, "11:00", "15:00").expectStatus().isOk().expectBody().jsonPath("$.version").isEqualTo(1);
 		put(id, "1", 1, "15:00", "17:00").expectStatus().isEqualTo(409).expectBody()
 				.jsonPath("$.code").isEqualTo("SHIFT_OVERLAP")
-				.jsonPath("$.conflictingShiftId").isEqualTo(other);
+				.jsonPath("$.conflictingShiftId").isEqualTo(other)
+				.jsonPath("$.conflictingStoreId").isEqualTo(storeId)
+				.jsonPath("$.conflictingStartTime").isEqualTo("16:00");
 		put(id, "1", 1, "14:00", "16:00").expectStatus().isOk();
 		client.get().uri("/api/v1/shifts/" + id).exchange().expectBody().jsonPath("$.startTime").isEqualTo("14:00");
 	}

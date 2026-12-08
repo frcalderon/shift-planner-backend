@@ -289,6 +289,32 @@ class ManagerStoreScopingIT {
 	}
 
 	@Test
+	void overlapWithAShiftOfAnUnmanagedStoreHidesTheStoreButKeepsDayAndTimes() {
+		var ownStoreAssignment = createAssignment(storeA, employee2Id);
+		var hidden = id(admin().post().uri("/api/v1/shifts").contentType(MediaType.APPLICATION_JSON)
+				.body(shiftBody(assignmentB, 5)).exchange().expectStatus().isCreated().expectBody()
+				.returnResult().getResponseBodyContent());
+		var overlapping = shiftBody(ownStoreAssignment, 5);
+
+		manager().post().uri("/api/v1/shifts").contentType(MediaType.APPLICATION_JSON).body(overlapping).exchange()
+				.expectStatus().isEqualTo(409).expectBody()
+				.jsonPath("$.code").isEqualTo("SHIFT_OVERLAP")
+				.jsonPath("$.conflictingShiftId").isEqualTo(hidden)
+				.jsonPath("$.conflictingDayOfWeek").isEqualTo(5)
+				.jsonPath("$.conflictingStartTime").isEqualTo("09:00")
+				.jsonPath("$.conflictingEndTime").isEqualTo("13:00")
+				.jsonPath("$.conflictingStoreHidden").isEqualTo(true)
+				.jsonPath("$.conflictingStoreId").doesNotExist()
+				.jsonPath("$.conflictingStoreName").doesNotExist();
+
+		admin().post().uri("/api/v1/shifts").contentType(MediaType.APPLICATION_JSON).body(overlapping).exchange()
+				.expectStatus().isEqualTo(409).expectBody()
+				.jsonPath("$.conflictingStoreId").isEqualTo(storeB)
+				.jsonPath("$.conflictingStoreName").isEqualTo("Store B")
+				.jsonPath("$.conflictingStoreHidden").isEqualTo(false);
+	}
+
+	@Test
 	void anotherManagersAssignmentsDoNotLeak() {
 		var idle = client.mutate().defaultHeaders(TestTokens.bearer(tokens.manager(idleManagerSub))).build();
 		assertForbidden(idle.get().uri("/api/v1/stores/" + storeA + "/default-hours").exchange());
