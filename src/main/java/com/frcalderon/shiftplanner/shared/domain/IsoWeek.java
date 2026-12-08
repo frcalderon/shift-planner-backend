@@ -31,6 +31,10 @@ public record IsoWeek(int year, int week) {
 				.with(DayOfWeek.MONDAY);
 	}
 
+	public boolean hasEndedBy(LocalDate today) {
+		return today.isAfter(monday().plusDays(6));
+	}
+
 	private static int weeksIn(int year) {
 		return LocalDate.of(year, 12, 28).get(IsoFields.WEEK_OF_WEEK_BASED_YEAR);
 	}

@@ -146,6 +146,16 @@ com.frcalderon.shiftplanner
   `WeekLocks` y lanza `WeekClosedException` → 409 `WEEK_CLOSED`). Lo hacen `ShiftRules.check` (alta/edición de turno, primero de las reglas), `DeleteShiftUseCase`,
   `Create/Update/DeleteAssignmentUseCase` y `Replace/DeleteWeekScheduleUseCase`; orden de errores 400 → 404 → `WEEK_CLOSED` → reglas de turno → 412. `default-hours`
   no se bloquea; `ScheduleChangeGuard` (#17) usa `WeekLockGuard.closedWeeks` para ignorar semanas cerradas al buscar conflictos. `closedWeeks` carga las clausuras de los años pedidos y filtra en memoria: válido para semanas actuales y futuras, evitar rangos de años amplios.
+  Publicación (#71): `POST /stores/{storeId}/weeks/{year}/{week}/publish` → 201 `{storeId, year, week, publishedAt, publishedBy, notifiedEmployeeIds}`
+  (`PublishWeekUseCase`, ADMIN y MANAGER con scoping vía `GetStoreUseCase`). Guarda en `week_publications` solo la **última** publicación por tienda/semana
+  y su foto por empleado en `week_publication_employees` (horas contratadas y turnos en forma canónica ordenada, solo la codifica `PublishedShiftsCodec`);
+  republicar reemplaza la foto. Orden: 400 → tienda 404/403 → `lockExclusive` (mismo advisory lock que el cierre; las ediciones toman el compartido, así que la foto
+  es el último estado confirmado y dos publicaciones se serializan) → `WEEK_CLOSED` → `WEEK_ALREADY_ENDED` (`IsoWeek.hasEndedBy(hoy)`, también lo usa el cierre; el
+  propio domingo se puede publicar) → plan por lote → `WEEK_WITHOUT_ASSIGNMENTS` solo si la semana nunca se publicó (si ya se publicó y se vació, se puede
+  republicar para avisar a los que salieron). `PublicationDiff` (dominio puro) compara el plan con la foto: `NEW`/`UPDATED`/`REMOVED` se avisan, `UNCHANGED` no
+  (sin cambios: 201 con `notifiedEmployeeIds: []`, sin evento; las horas se comparan por valor y los ids de turno no cuentan). `WeekPublishedEvent` (en la transacción,
+  solo con destinatarios) lleva lo publicado (turnos y `AssignmentHours`, `Kind` `SCHEDULE`/`NO_SHIFTS`, `republication`); sus listeners deben ser `AFTER_COMMIT`.
+  `publishedAt` sale del `Clock` y `publishedBy` de `CurrentUserProvider` (`"system"` sin usuario). `week_publications` cascada con tienda y empleado.
 - Contexto `notification` (hoja del grafo: depende de `week` (solo `WeekClosedEvent`), `planning`, `employee` y `store`; nadie
   depende de él; #45): al cerrar una semana envía un email en español (texto y HTML, todo el texto en
   `application/service/WeeklyScheduleEmailBuilder`) a cada empleado del evento, también con diferencia 0, con turnos por día,

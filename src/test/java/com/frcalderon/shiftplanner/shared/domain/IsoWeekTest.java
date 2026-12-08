@@ -60,4 +60,21 @@ class IsoWeekTest {
 		assertThat(new IsoWeek(2026, 43).monday()).isEqualTo(LocalDate.of(2026, 10, 19));
 	}
 
+	@Test
+	void aWeekHasEndedOnlyFromTheMondayAfterItsSunday() {
+		var week = new IsoWeek(2026, 43);
+
+		assertThat(week.hasEndedBy(LocalDate.of(2026, 10, 19))).isFalse();
+		assertThat(week.hasEndedBy(LocalDate.of(2026, 10, 25))).isFalse();
+		assertThat(week.hasEndedBy(LocalDate.of(2026, 10, 26))).isTrue();
+	}
+
+	@Test
+	void week53EndsOnTheSundayBeforeIsoWeekOneOfTheNextYear() {
+		var week = new IsoWeek(2020, 53);
+
+		assertThat(week.hasEndedBy(LocalDate.of(2021, 1, 3))).isFalse();
+		assertThat(week.hasEndedBy(LocalDate.of(2021, 1, 4))).isTrue();
+	}
+
 }

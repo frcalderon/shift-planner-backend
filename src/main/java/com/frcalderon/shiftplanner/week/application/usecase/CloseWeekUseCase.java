@@ -52,7 +52,7 @@ public class CloseWeekUseCase {
 
 	public WeekClosureResult close(UUID storeId, IsoWeek week) {
 		getStore.get(storeId);
-		if (!LocalDate.now(clock).isAfter(week.monday().plusDays(6))) {
+		if (!week.hasEndedBy(LocalDate.now(clock))) {
 			throw new WeekNotEndedException(storeId, week);
 		}
 		// the plan is read after the lock, so what is consolidated is the last committed state of the week

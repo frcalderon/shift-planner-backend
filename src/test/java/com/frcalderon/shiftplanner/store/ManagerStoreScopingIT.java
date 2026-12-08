@@ -270,6 +270,25 @@ class ManagerStoreScopingIT {
 	}
 
 	@Test
+	void publishingAWeekIsAllowedInTheManagersStoreAndForbiddenInAnother() {
+		var publishUri = "/api/v1/stores/%s/weeks/2099/10/publish";
+		admin().post().uri("/api/v1/stores/" + storeA + "/weeks/2099/10/assignments")
+				.contentType(MediaType.APPLICATION_JSON).body("{\"employeeId\":\"" + employeeId + "\"}").exchange()
+				.expectStatus().isCreated();
+		admin().post().uri("/api/v1/stores/" + storeB + "/weeks/2099/10/assignments")
+				.contentType(MediaType.APPLICATION_JSON).body("{\"employeeId\":\"" + employee2Id + "\"}").exchange()
+				.expectStatus().isCreated();
+
+		manager().post().uri(publishUri.formatted(storeA)).exchange().expectStatus().isCreated().expectBody()
+				.jsonPath("$.publishedBy").isEqualTo(TestTokens.MANAGER_USERNAME);
+		assertForbidden(manager().post().uri(publishUri.formatted(storeB)).exchange());
+		assertForbidden(manager().post().uri(publishUri.formatted(UUID.randomUUID())).exchange());
+
+		assertThat(jdbc.queryForObject("select count(*) from week_publications where store_id = ?::uuid",
+				Integer.class, storeB)).isZero();
+	}
+
+	@Test
 	void anotherManagersAssignmentsDoNotLeak() {
 		var idle = client.mutate().defaultHeaders(TestTokens.bearer(tokens.manager(idleManagerSub))).build();
 		assertForbidden(idle.get().uri("/api/v1/stores/" + storeA + "/default-hours").exchange());

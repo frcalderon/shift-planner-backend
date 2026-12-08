@@ -37,6 +37,12 @@ import com.frcalderon.shiftplanner.shared.infrastructure.config.SecurityConfig;
 import com.frcalderon.shiftplanner.store.domain.exception.StoreNotFoundException;
 import com.frcalderon.shiftplanner.week.application.usecase.CloseWeekUseCase;
 import com.frcalderon.shiftplanner.week.application.usecase.GetWeekOverviewUseCase;
+import com.frcalderon.shiftplanner.week.application.usecase.PublishWeekUseCase;
+import com.frcalderon.shiftplanner.shared.domain.exception.WeekClosedException;
+import com.frcalderon.shiftplanner.week.domain.WeekPublication;
+import com.frcalderon.shiftplanner.week.domain.WeekPublicationResult;
+import com.frcalderon.shiftplanner.week.domain.exception.WeekAlreadyEndedException;
+import com.frcalderon.shiftplanner.week.domain.exception.WeekWithoutAssignmentsException;
 import com.frcalderon.shiftplanner.week.domain.WeekClosure;
 import com.frcalderon.shiftplanner.week.domain.WeekClosureResult;
 import com.frcalderon.shiftplanner.week.domain.exception.WeekAlreadyClosedException;
@@ -53,6 +59,7 @@ class WeekControllerTest {
 
 	private static final String URI = "/api/v1/stores/{storeId}/weeks/{year}/{week}";
 	private static final String CLOSE_URI = URI + "/close";
+	private static final String PUBLISH_URI = URI + "/publish";
 
 	@Autowired
 	private MockMvcTester mvc;
@@ -62,6 +69,9 @@ class WeekControllerTest {
 
 	@MockitoBean
 	private CloseWeekUseCase closeWeek;
+
+	@MockitoBean
+	private PublishWeekUseCase publishWeek;
 
 	private final UUID storeId = UUID.randomUUID();
 	private final IsoWeek week = new IsoWeek(2026, 43);
@@ -237,6 +247,100 @@ class WeekControllerTest {
 
 		assertThat(status).isNotIn(401, 403);
 		verify(getWeekOverview).get(eq(storeId), any());
+	}
+
+	@Test
+	void publishingReturns201WithThePublicationAndTheNotifiedEmployees() {
+		var notified = UUID.randomUUID();
+		var publication = new WeekPublication(UUID.randomUUID(), storeId, week, Instant.parse("2026-10-19T08:00:00Z"),
+				"laura", List.of());
+		given(publishWeek.publish(storeId, week)).willReturn(new WeekPublicationResult(publication, List.of(notified)));
+
+		var result = mvc.post().with(admin()).uri(PUBLISH_URI, storeId, 2026, 43).exchange();
+
+		assertThat(result).hasStatus(201);
+		assertThat(result.getResponse().getHeader("Location")).isNull();
+		assertThat(result).bodyJson().extractingPath("$.storeId").isEqualTo(storeId.toString());
+		assertThat(result).bodyJson().extractingPath("$.year").isEqualTo(2026);
+		assertThat(result).bodyJson().extractingPath("$.week").isEqualTo(43);
+		assertThat(result).bodyJson().extractingPath("$.publishedAt").isEqualTo("2026-10-19T08:00:00Z");
+		assertThat(result).bodyJson().extractingPath("$.publishedBy").isEqualTo("laura");
+		assertThat(result).bodyJson().extractingPath("$.notifiedEmployeeIds[0]").isEqualTo(notified.toString());
+	}
+
+	@Test
+	void publishingWithoutChangesReturnsAnEmptyList() {
+		var publication = new WeekPublication(UUID.randomUUID(), storeId, week, Instant.parse("2026-10-19T08:00:00Z"),
+				"laura", List.of());
+		given(publishWeek.publish(storeId, week)).willReturn(new WeekPublicationResult(publication, List.of()));
+
+		var result = mvc.post().with(admin()).uri(PUBLISH_URI, storeId, 2026, 43).exchange();
+
+		assertThat(result).hasStatus(201);
+		assertThat(result).bodyJson().extractingPath("$.notifiedEmployeeIds.length()").isEqualTo(0);
+	}
+
+	@Test
+	void publishingConflictsReturn409WithTheirCodes() {
+		org.mockito.BDDMockito.willThrow(new WeekClosedException(storeId, week)).given(publishWeek).publish(storeId, week);
+		var closed = mvc.post().with(admin()).uri(PUBLISH_URI, storeId, 2026, 43).exchange();
+		assertThat(closed).hasStatus(409).hasContentType("application/problem+json");
+		assertThat(closed).bodyJson().extractingPath("$.code").isEqualTo("WEEK_CLOSED");
+
+		org.mockito.BDDMockito.willThrow(new WeekAlreadyEndedException(storeId, week)).given(publishWeek).publish(storeId, week);
+		var ended = mvc.post().with(admin()).uri(PUBLISH_URI, storeId, 2026, 43).exchange();
+		assertThat(ended).hasStatus(409);
+		assertThat(ended).bodyJson().extractingPath("$.code").isEqualTo("WEEK_ALREADY_ENDED");
+		assertThat(ended).bodyJson().extractingPath("$.storeId").isEqualTo(storeId.toString());
+		assertThat(ended).bodyJson().extractingPath("$.year").isEqualTo(2026);
+		assertThat(ended).bodyJson().extractingPath("$.week").isEqualTo(43);
+
+		org.mockito.BDDMockito.willThrow(new WeekWithoutAssignmentsException(storeId, week)).given(publishWeek).publish(storeId, week);
+		var empty = mvc.post().with(admin()).uri(PUBLISH_URI, storeId, 2026, 43).exchange();
+		assertThat(empty).hasStatus(409);
+		assertThat(empty).bodyJson().extractingPath("$.code").isEqualTo("WEEK_WITHOUT_ASSIGNMENTS");
+	}
+
+	@Test
+	void publishingInUnknownStoreReturns404() {
+		given(publishWeek.publish(storeId, week)).willThrow(new StoreNotFoundException(storeId));
+
+		assertThat(mvc.post().with(admin()).uri(PUBLISH_URI, storeId, 2026, 43).exchange()).hasStatus(404)
+				.hasContentType("application/problem+json");
+	}
+
+	@Test
+	void publishingAnInvalidWeekReturns400BeforeTouchingTheUseCase() {
+		var result = mvc.post().with(admin()).uri(PUBLISH_URI, storeId, 2025, 53).exchange();
+
+		assertThat(result).hasStatus(400);
+		assertThat(result).bodyJson().extractingPath("$.errors[0].code").isEqualTo("InvalidIsoWeek");
+		verifyNoInteractions(publishWeek);
+	}
+
+	@Test
+	void publishingWithoutTokenReturns401() {
+		var result = mvc.post().uri(PUBLISH_URI, storeId, 2026, 43).exchange();
+
+		assertThat(result).hasStatus(401).hasContentType("application/problem+json");
+		verifyNoInteractions(publishWeek);
+	}
+
+	@Test
+	void userWithoutKnownRolesCannotPublish() {
+		var result = mvc.post().with(withoutKnownRoles()).uri(PUBLISH_URI, storeId, 2026, 43).exchange();
+
+		assertThat(result).hasStatus(403).hasContentType("application/problem+json");
+		verifyNoInteractions(publishWeek);
+	}
+
+	@Test
+	void managerCanPublish() {
+		var publication = new WeekPublication(UUID.randomUUID(), storeId, week, Instant.parse("2026-10-19T08:00:00Z"),
+				"marta", List.of());
+		given(publishWeek.publish(storeId, week)).willReturn(new WeekPublicationResult(publication, List.of()));
+
+		assertThat(mvc.post().with(manager()).uri(PUBLISH_URI, storeId, 2026, 43).exchange()).hasStatus(201);
 	}
 
 }
