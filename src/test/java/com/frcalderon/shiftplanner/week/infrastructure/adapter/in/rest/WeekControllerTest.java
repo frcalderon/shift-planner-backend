@@ -15,6 +15,7 @@ import java.time.DayOfWeek;
 import java.time.LocalTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.Map;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
@@ -51,6 +52,7 @@ import com.frcalderon.shiftplanner.balance.domain.BalanceMovement;
 import com.frcalderon.shiftplanner.balance.domain.BalanceMovementType;
 import java.time.Instant;
 import com.frcalderon.shiftplanner.week.domain.WeekOverview;
+import com.frcalderon.shiftplanner.week.domain.PublishedEmployee;
 
 @WebMvcTest(WeekController.class)
 @ActiveProfiles("test")
@@ -86,7 +88,7 @@ class WeekControllerTest {
 				new AssignmentHours(assignment.contractedHours(), new BigDecimal("4.25")));
 		var schedule = new EffectiveSchedule(week, EffectiveSchedule.Source.DEFAULT, WeeklyHours.allClosed());
 		given(getWeekOverview.get(storeId, week))
-				.willReturn(WeekOverview.of(storeId, schedule, List.of(entry), Optional.empty()));
+				.willReturn(WeekOverview.of(storeId, schedule, List.of(entry), Optional.empty(), Optional.empty(), ids -> Map.of()));
 
 		var result = mvc.get().with(admin()).uri(URI, storeId, 2026, 43).exchange();
 
@@ -107,6 +109,40 @@ class WeekControllerTest {
 		assertThat(result).bodyJson().hasPath("$.closedAt");
 		assertThat(result).bodyJson().extractingPath("$.closedAt").isNull();
 		assertThat(result).bodyJson().extractingPath("$.closedBy").isNull();
+		assertThat(result).bodyJson().extractingPath("$.published").isEqualTo(false);
+		assertThat(result).bodyJson().hasPath("$.publishedAt");
+		assertThat(result).bodyJson().extractingPath("$.publishedAt").isNull();
+		assertThat(result).bodyJson().extractingPath("$.publishedBy").isNull();
+		assertThat(result).bodyJson().extractingPath("$.changedSincePublication").isEqualTo(false);
+		assertThat(result).bodyJson().extractingPath("$.removedEmployees.length()").isEqualTo(0);
+		assertThat(result).bodyJson().extractingPath("$.assignments[0].changedSincePublication").isEqualTo(false);
+	}
+
+	@Test
+	void aPublishedWeekWithPendingChangesShowsThemWithTheRemovedEmployees() {
+		var assignment = new WeeklyAssignment(UUID.randomUUID(), storeId, UUID.randomUUID(), week,
+				new BigDecimal("10"), new Audit(null, null, null, null, 0L));
+		var entry = new WeekPlanEntry(assignment, "Ana", List.of(),
+				new AssignmentHours(assignment.contractedHours(), new BigDecimal("0.00")));
+		var removedId = UUID.randomUUID();
+		var publication = new WeekPublication(UUID.randomUUID(), storeId, week,
+				Instant.parse("2026-10-15T09:00:00Z"), "admin", List.of(
+						new PublishedEmployee(removedId, new BigDecimal("5"), List.of())));
+		var schedule = new EffectiveSchedule(week, EffectiveSchedule.Source.DEFAULT, WeeklyHours.allClosed());
+		given(getWeekOverview.get(storeId, week)).willReturn(WeekOverview.of(storeId, schedule, List.of(entry),
+				Optional.empty(), Optional.of(publication), ids -> Map.of(removedId, "Marta")));
+
+		var result = mvc.get().with(admin()).uri(URI, storeId, 2026, 43).exchange();
+
+		assertThat(result).hasStatus(200);
+		assertThat(result).bodyJson().extractingPath("$.published").isEqualTo(true);
+		assertThat(result).bodyJson().extractingPath("$.publishedAt").isEqualTo("2026-10-15T09:00:00Z");
+		assertThat(result).bodyJson().extractingPath("$.publishedBy").isEqualTo("admin");
+		assertThat(result).bodyJson().extractingPath("$.changedSincePublication").isEqualTo(true);
+		assertThat(result).bodyJson().extractingPath("$.assignments[0].changedSincePublication").isEqualTo(true);
+		assertThat(result).bodyJson().extractingPath("$.removedEmployees[0].employeeId")
+				.isEqualTo(removedId.toString());
+		assertThat(result).bodyJson().extractingPath("$.removedEmployees[0].employeeName").isEqualTo("Marta");
 	}
 
 	@Test
@@ -114,7 +150,7 @@ class WeekControllerTest {
 		var schedule = new EffectiveSchedule(week, EffectiveSchedule.Source.DEFAULT, WeeklyHours.allClosed());
 		var closure = new WeekClosure(UUID.randomUUID(), storeId, week, Instant.parse("2026-10-26T08:00:00Z"), "admin");
 		given(getWeekOverview.get(storeId, week))
-				.willReturn(WeekOverview.of(storeId, schedule, List.of(), Optional.of(closure)));
+				.willReturn(WeekOverview.of(storeId, schedule, List.of(), Optional.of(closure), Optional.empty(), ids -> Map.of()));
 
 		var result = mvc.get().with(admin()).uri(URI, storeId, 2026, 43).exchange();
 

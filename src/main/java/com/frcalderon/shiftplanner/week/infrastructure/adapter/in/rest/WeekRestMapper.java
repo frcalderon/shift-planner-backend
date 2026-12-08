@@ -18,6 +18,7 @@ import com.frcalderon.shiftplanner.schedule.domain.EffectiveSchedule;
 import com.frcalderon.shiftplanner.shared.infrastructure.adapter.in.rest.v1.model.BalanceMovementResponse;
 import com.frcalderon.shiftplanner.shared.infrastructure.adapter.in.rest.v1.model.DayTotal;
 import com.frcalderon.shiftplanner.shared.infrastructure.adapter.in.rest.v1.model.EffectiveScheduleResponse;
+import com.frcalderon.shiftplanner.shared.infrastructure.adapter.in.rest.v1.model.RemovedEmployee;
 import com.frcalderon.shiftplanner.shared.infrastructure.adapter.in.rest.v1.model.ShiftResponse;
 import com.frcalderon.shiftplanner.shared.infrastructure.adapter.in.rest.v1.model.WeekAssignmentOverview;
 import com.frcalderon.shiftplanner.shared.infrastructure.adapter.in.rest.v1.model.WeekClosureResponse;
@@ -40,7 +41,12 @@ interface WeekRestMapper {
 	@Mapping(target = "closed", expression = "java(overview.closure().isPresent())")
 	@Mapping(target = "closedAt", expression = "java(overview.closure().map(c -> toOffset(c.closedAt())).orElse(null))")
 	@Mapping(target = "closedBy", expression = "java(overview.closure().map(c -> c.closedBy()).orElse(null))")
+	@Mapping(target = "published", expression = "java(overview.publication().isPresent())")
+	@Mapping(target = "publishedAt", expression = "java(overview.publication().map(p -> toOffset(p.publishedAt())).orElse(null))")
+	@Mapping(target = "publishedBy", expression = "java(overview.publication().map(p -> p.publishedBy()).orElse(null))")
 	WeekOverviewResponse toResponse(WeekOverview overview);
+
+	RemovedEmployee toResponse(WeekOverview.RemovedEmployee removed);
 
 	@Mapping(target = "year", source = "week.year")
 	@Mapping(target = "week", source = "week.week")

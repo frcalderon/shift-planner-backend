@@ -128,7 +128,7 @@ com.frcalderon.shiftplanner
   `PlannedHours.byAssignment`, nunca una consulta por asignación.
   `planning/application/usecase/GetWeekPlanUseCase` (`get(storeId, IsoWeek)` → `WeekPlanEntry`: asignación, nombre, turnos y
   `AssignmentHours`, orden nombre/id, 3 consultas fijas, sin comprobar la tienda) es la entrada de lote para vistas y cierre de semana.
-- Contexto `week` (hoja del grafo: depende de `store`, `schedule` y `planning`, nadie depende de él; vista semanal #19, cierre #21 y
+- Contexto `week` (hoja del grafo: depende de `store`, `schedule`, `planning` y `employee` (solo `ListEmployeesByIdUseCase`), nadie depende de él; vista semanal #19, cierre #21 y
   bloqueo #22): `GET /stores/{storeId}/weeks/{year}/{week}` (`GetWeekOverviewUseCase`, `readOnly` + `REPEATABLE_READ` para una lectura
   consistente) devuelve el horario efectivo actual (no congelado), asignaciones con turnos/horas, `daysWorked`/`daysOff` (= 7 − días
   trabajados, sin descontar días de tienda cerrada) y totales por día (siempre 7) y de semana, calculados en el dominio puro
@@ -156,6 +156,10 @@ com.frcalderon.shiftplanner
   (sin cambios: 201 con `notifiedEmployeeIds: []`, sin evento; las horas se comparan por valor y los ids de turno no cuentan). `WeekPublishedEvent` (en la transacción,
   solo con destinatarios) lleva lo publicado (turnos y `AssignmentHours`, `Kind` `SCHEDULE`/`NO_SHIFTS`, `republication`); sus listeners deben ser `AFTER_COMMIT`.
   `publishedAt` sale del `Clock` y `publishedBy` de `CurrentUserProvider` (`"system"` sin usuario). `week_publications` cascada con tienda y empleado.
+  Vista semanal y publicación (#71): `GetWeekOverviewUseCase` lee la última publicación y `WeekOverview.of` calcula los flags con el mismo `PublicationDiff` (sin
+  segunda comparación): `published`, `publishedAt`/`publishedBy` (null sin publicar), `changedSincePublication` de semana (algún `NEW`/`UPDATED`/`REMOVED`) y por
+  asignación (`NEW`/`UPDATED`), siempre `false` si nunca se publicó, y `removedEmployees [{employeeId, employeeName}]` con los nombres en una sola consulta por lote
+  y solo si hay removidos (+1 consulta fija de publicación, +1 opcional).
 - Contexto `notification` (hoja del grafo: depende de `week` (solo `WeekClosedEvent`), `planning`, `employee` y `store`; nadie
   depende de él; #45): al cerrar una semana envía un email en español (texto y HTML, todo el texto en
   `application/service/WeeklyScheduleEmailBuilder`) a cada empleado del evento, también con diferencia 0, con turnos por día,

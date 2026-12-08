@@ -119,10 +119,10 @@ los cambios desde la ultima publicacion a nivel de semana y de asignacion. El em
   - `GetWeekOverviewUseCaseTest`: no consulta empleados si no hay removidos
   - `WeekControllerTest`: serializacion de los campos nuevos
   - `WeekOverviewApiIT`: publicar, editar, comprobar flags y `publishedBy`; tras republicar todo vuelve a `false`; numero de sentencias constante (3 vs 10 asignaciones)
-- [ ] Dominio y caso de uso
-- [ ] Spec y mapper
-- [ ] Tests y `AGENTS.md`
-- [ ] `./mvnw verify` verde. Hecho cuando: la vista refleja exactamente la misma comparacion que la publicacion
+- [x] Dominio y caso de uso
+- [x] Spec y mapper
+- [x] Tests y `AGENTS.md`
+- [x] `./mvnw verify` verde. Hecho cuando: la vista refleja exactamente la misma comparacion que la publicacion
 
 ### Fase 3 — Emails de publicacion
 - Riesgo: medium (PII, asincronia, refactor del listener de #45)

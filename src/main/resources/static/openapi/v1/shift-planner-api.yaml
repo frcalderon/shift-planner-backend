@@ -2311,7 +2311,7 @@ components:
           example: -8.50
     WeekAssignmentOverview:
       type: object
-      required: [id, employeeId, employeeName, contractedHours, plannedHours, difference, daysWorked, daysOff, version, shifts]
+      required: [id, employeeId, employeeName, contractedHours, plannedHours, difference, daysWorked, daysOff, version, changedSincePublication, shifts]
       properties:
         id:
           type: string
@@ -2351,14 +2351,29 @@ components:
           format: int64
           description: Send it in `If-Match` to update or delete the assignment
           example: 0
+        changedSincePublication:
+          type: boolean
+          description: Whether the assignment is new or its shifts or contracted hours differ from the last publication; `false` while the week has never been published
+          example: false
         shifts:
           type: array
           description: Ordered by day of week and start time
           items:
             $ref: '#/components/schemas/ShiftResponse'
+    RemovedEmployee:
+      type: object
+      required: [employeeId, employeeName]
+      properties:
+        employeeId:
+          type: string
+          format: uuid
+          example: 0198f2d0-3a5c-7e21-8f64-1b7c9d2e4a99
+        employeeName:
+          type: string
+          example: Marta Gil
     WeekOverviewResponse:
       type: object
-      required: [storeId, year, week, startDate, endDate, schedule, assignments, totals, closed, closedAt, closedBy]
+      required: [storeId, year, week, startDate, endDate, schedule, assignments, totals, closed, closedAt, closedBy, published, publishedAt, publishedBy, changedSincePublication, removedEmployees]
       properties:
         storeId:
           type: string
@@ -2404,6 +2419,28 @@ components:
           type: string
           nullable: true
           description: Who closed the week; `null` while it is open
+        published:
+          type: boolean
+          description: Whether the week has been published
+          example: false
+        publishedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: When the week was last published; `null` while it has never been published
+        publishedBy:
+          type: string
+          nullable: true
+          description: Who last published the week; `null` while it has never been published
+        changedSincePublication:
+          type: boolean
+          description: Whether the plan differs from the last publication (an assignment is new or changed, or an employee was removed); `false` while the week has never been published
+          example: false
+        removedEmployees:
+          type: array
+          description: Employees in the last publication that no longer have an assignment this week; empty when none
+          items:
+            $ref: '#/components/schemas/RemovedEmployee'
     WeekClosureResponse:
       type: object
       required: [storeId, year, week, closedAt, closedBy, movements]
@@ -2941,6 +2978,7 @@ components:
             daysWorked: 1
             daysOff: 6
             version: 0
+            changedSincePublication: false
             shifts:
               - id: 0198f2f3-8e4a-7b15-a3d9-6c0b1e2f7a85
                 assignmentId: 0198f2e1-5d3b-7a42-b6c8-2f9e0a7d1c34
@@ -2977,6 +3015,11 @@ components:
         closed: false
         closedAt: null
         closedBy: null
+        published: true
+        publishedAt: '2026-10-15T09:00:00.123456Z'
+        publishedBy: admin
+        changedSincePublication: false
+        removedEmployees: []
     WeekClosureResponse:
       summary: Week 43 of 2026 closed with one surplus movement
       value:
