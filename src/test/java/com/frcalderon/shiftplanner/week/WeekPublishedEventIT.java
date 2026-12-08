@@ -66,7 +66,7 @@ class WeekPublishedEventIT {
 		assertThat(event.storeId()).isEqualTo(UUID.fromString(storeId));
 		assertThat(event.week().year()).isEqualTo(2026);
 		assertThat(event.week().week()).isEqualTo(50);
-		assertThat(event.republication()).isFalse();
+		assertThat(event.recipients()).extracting(WeekPublishedEvent.Recipient::firstTime).containsOnly(true);
 		assertThat(event.recipients()).extracting(WeekPublishedEvent.Recipient::employeeId)
 				.containsExactlyInAnyOrder(UUID.fromString(plan[0].employeeId()), UUID.fromString(plan[1].employeeId()),
 						UUID.fromString(plan[2].employeeId()));
@@ -95,7 +95,7 @@ class WeekPublishedEventIT {
 	}
 
 	@Test
-	void aRepublicationEventMarksItAsSuch() {
+	void aRemovedRecipientOfARepublicationIsNotFirstTime() {
 		client.post().uri(PUBLISH_URI, storeId, 2026, 50).exchange().expectStatus().isCreated();
 		listeners.reset();
 		jdbc.update("delete from weekly_assignments where id = ?::uuid", plan[2].id());
@@ -103,10 +103,10 @@ class WeekPublishedEventIT {
 		client.post().uri(PUBLISH_URI, storeId, 2026, 50).exchange().expectStatus().isCreated();
 
 		assertThat(listeners.afterCommit).hasSize(1);
-		assertThat(listeners.afterCommit.getFirst().republication()).isTrue();
 		assertThat(listeners.afterCommit.getFirst().recipients()).singleElement().satisfies(recipient -> {
 			assertThat(recipient.employeeId().toString()).isEqualTo(plan[2].employeeId());
 			assertThat(recipient.kind()).isEqualTo(WeekPublishedEvent.Kind.NO_SHIFTS);
+			assertThat(recipient.firstTime()).isFalse();
 			assertThat(recipient.published()).isNull();
 		});
 	}

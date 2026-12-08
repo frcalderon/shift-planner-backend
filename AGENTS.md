@@ -154,7 +154,7 @@ com.frcalderon.shiftplanner
   propio domingo se puede publicar) → plan por lote → `WEEK_WITHOUT_ASSIGNMENTS` solo si la semana nunca se publicó (si ya se publicó y se vació, se puede
   republicar para avisar a los que salieron). `PublicationDiff` (dominio puro) compara el plan con la foto: `NEW`/`UPDATED`/`REMOVED` se avisan, `UNCHANGED` no
   (sin cambios: 201 con `notifiedEmployeeIds: []`, sin evento; las horas se comparan por valor y los ids de turno no cuentan). `WeekPublishedEvent` (en la transacción,
-  solo con destinatarios) lleva lo publicado (turnos y `AssignmentHours`, `Kind` `SCHEDULE`/`NO_SHIFTS`, `republication`); sus listeners deben ser `AFTER_COMMIT`.
+  solo con destinatarios) lleva lo publicado (turnos y `AssignmentHours`, `Kind` `SCHEDULE`/`NO_SHIFTS` y `firstTime` por destinatario: `NEW`); sus listeners deben ser `AFTER_COMMIT`.
   `publishedAt` sale del `Clock` y `publishedBy` de `CurrentUserProvider` (`"system"` sin usuario). `week_publications` cascada con tienda y empleado.
   Vista semanal y publicación (#71): `GetWeekOverviewUseCase` lee la última publicación y `WeekOverview.of` calcula los flags con el mismo `PublicationDiff` (sin
   segunda comparación): `published`, `publishedAt`/`publishedBy` (null sin publicar), `changedSincePublication` de semana (algún `NEW`/`UPDATED`/`REMOVED`) y por
@@ -178,8 +178,10 @@ com.frcalderon.shiftplanner
   Publicación (#71): `WeekPublishedNotificationListener` (`@Async @TransactionalEventListener(AFTER_COMMIT)`) envía a cada destinatario del
   `WeekPublishedEvent` lo publicado que lleva el evento (turnos y horas; no relee el plan, porque una semana publicada sigue editable) y solo
   relee tienda y empleados (nombre/email) tras el commit. Dos emails en español, sin saldo ni diferencia, en `WeeklyScheduleEmailBuilder`:
-  `buildPublished` (`SCHEDULE`: turnos por día, libres, contratadas/planificadas) y `buildNoShifts` (`NO_SHIFTS`: "no tienes turnos esta
-  semana" y, si es republicación, "ya no tienes turnos"); la republicación cambia el asunto a `Tu horario actualizado de la semana ...`.
+  `buildPublished` (`SCHEDULE`: turnos por día, libres, contratadas/planificadas) y `buildNoShifts` (`NO_SHIFTS`: "no tienes turnos asignados
+  esta semana" si `firstTime`, "ya no tienes turnos" si no). El texto depende del destinatario, no de la publicación: `firstTime` (estado `NEW`: primera
+  publicación o alta posterior) usa "ya está publicado tu horario" y el asunto `Tu horario de la semana ...`; `UPDATED`/`REMOVED` usan "ha cambiado" /
+  "ya no tienes turnos" y `Tu horario actualizado de la semana ...`.
   El bucle de envío con `RetryTemplate` (3 intentos, 1 s y 4 s), el aislamiento por empleado y el log sin PII viven en
   `application/service/EmailDelivery`, que usan ambos listeners. Mismo best effort que el cierre (sin outbox: republicar sin cambios no reenvía).
   Cambios de horario con turnos (#17): `schedule/application/service/ScheduleChangeGuard` rechaza con 409 `SCHEDULE_CONFLICTS_WITH_SHIFTS` (extra `shiftIds`, lista de UUID) que el nuevo horario deje turnos fuera de horas. Default hours: semana ISO actual (`Clock`) y futuras de la tienda, sin override propio y no cerradas; reemplazar override: esa semana contra el nuevo horario; borrar override: esa semana contra el horario por defecto (sin configurar = cerrado). `schedule` lee los turnos por el puerto `ScheduledShiftsQuery` (`schedule/domain/repository`), implementado en `planning/infrastructure/adapter/out/jpa/ScheduledShiftsJpaAdapter` (solo `planning -> schedule`). Orden en override: 404 → `WEEK_CLOSED` → conflicto. Riesgo aceptado: guardar un turno a la vez que se reduce el horario puede escapar a la comprobación (no hay bloqueo cruzado entre `ShiftRules` y el guard); ventana pequeña. `findByStoreFromWeek` carga en una sola consulta todos los turnos futuros de la tienda (aceptado; índice `ix_weekly_assignments_store_week`).

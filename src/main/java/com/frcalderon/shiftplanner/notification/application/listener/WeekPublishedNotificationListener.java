@@ -66,9 +66,9 @@ public class WeekPublishedNotificationListener {
 			delivery.deliver(recipient.employeeId(), "publication", event.publicationId(),
 					() -> switch (recipient.kind()) {
 						case SCHEDULE -> builder.buildPublished(storeName, event.week(), recipient.published(),
-								recipient.hours(), employee, event.republication());
+								recipient.hours(), employee, recipient.firstTime());
 						case NO_SHIFTS -> builder.buildNoShifts(storeName, event.week(), employee,
-								event.republication());
+								recipient.firstTime());
 					});
 		}
 	}

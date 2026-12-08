@@ -192,6 +192,27 @@ class PublishWeekUseCaseTest {
 	}
 
 	@Test
+	void recipientsAreFirstTimeOnlyWhenTheyHadNoPublishedSchedule() {
+		var updated = UUID.randomUUID();
+		var added = UUID.randomUUID();
+		var previous = new WeekPublication(UUID.randomUUID(), storeId, week, Instant.EPOCH, "admin",
+				List.of(PublishedEmployee.from(entry(updated, "10", true))));
+		given(closures.find(storeId, week)).willReturn(Optional.empty());
+		given(publications.find(storeId, week)).willReturn(Optional.of(previous));
+		given(getWeekPlan.get(storeId, week)).willReturn(List.of(entry(updated, "12", true), entry(added, "8", false)));
+		given(currentUser.current()).willReturn(Optional.empty());
+		saveReturnsAnIdentifiedPublication();
+
+		useCase(MONDAY_OF_WEEK_50).publish(storeId, week);
+
+		var event = ArgumentCaptor.forClass(WeekPublishedEvent.class);
+		verify(events).publishEvent(event.capture());
+		assertThat(event.getValue().recipients()).extracting(WeekPublishedEvent.Recipient::employeeId,
+				WeekPublishedEvent.Recipient::firstTime).containsExactlyInAnyOrder(
+						org.assertj.core.groups.Tuple.tuple(updated, false), org.assertj.core.groups.Tuple.tuple(added, true));
+	}
+
+	@Test
 	void aPublishedWeekThatLostEveryAssignmentCanBeRepublishedToNotifyTheRemoved() {
 		var bea = UUID.randomUUID();
 		var previous = new WeekPublication(UUID.randomUUID(), storeId, week, Instant.EPOCH, "admin",
@@ -209,7 +230,7 @@ class PublishWeekUseCaseTest {
 		assertThat(result.publication().employees()).isEmpty();
 		var event = ArgumentCaptor.forClass(WeekPublishedEvent.class);
 		verify(events).publishEvent(event.capture());
-		assertThat(event.getValue().republication()).isTrue();
+		assertThat(event.getValue().recipients().getFirst().firstTime()).isFalse();
 		assertThat(event.getValue().recipients()).singleElement().satisfies(recipient -> {
 			assertThat(recipient.kind()).isEqualTo(WeekPublishedEvent.Kind.NO_SHIFTS);
 			assertThat(recipient.published()).isNull();

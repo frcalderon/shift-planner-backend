@@ -73,7 +73,7 @@ class WeeklyScheduleEmailBuilderTest {
 		var published = publishedWithSplitShift();
 
 		var message = builder.buildPublished("Centro", new IsoWeek(2026, 49), published,
-				new AssignmentHours(new BigDecimal("8.00"), new BigDecimal("12.00")), employee("Ana", "12.50"), false);
+				new AssignmentHours(new BigDecimal("8.00"), new BigDecimal("12.00")), employee("Ana", "12.50"), true);
 
 		assertThat(message.to()).isEqualTo("ana@example.com");
 		assertThat(message.subject()).isEqualTo("Tu horario de la semana 2026-W49").doesNotContain("Ana");
@@ -89,21 +89,21 @@ class WeeklyScheduleEmailBuilderTest {
 	@Test
 	void republishedScheduleHasAnUpdatedSubjectAndIntro() {
 		var message = builder.buildPublished("Centro", new IsoWeek(2026, 49), publishedWithSplitShift(),
-				new AssignmentHours(new BigDecimal("8.00"), new BigDecimal("12.00")), employee("Ana", "0.00"), true);
+				new AssignmentHours(new BigDecimal("8.00"), new BigDecimal("12.00")), employee("Ana", "0.00"), false);
 
 		assertThat(message.subject()).isEqualTo("Tu horario actualizado de la semana 2026-W49");
 		assertThat(message.text()).contains("ha cambiado", "horario actualizado");
 	}
 
 	@Test
-	void noShiftsEmailSaysSoOnFirstPublicationAndAfterAPublication() {
-		var first = builder.buildNoShifts("Centro", new IsoWeek(2026, 49), employee("Ana", "0.00"), false);
+	void noShiftsEmailIsNeutralForNewRecipientsAndSaysNoLongerOtherwise() {
+		var first = builder.buildNoShifts("Centro", new IsoWeek(2026, 49), employee("Ana", "0.00"), true);
 		assertThat(first.subject()).isEqualTo("Tu horario de la semana 2026-W49");
-		assertThat(first.text()).contains("Hola Ana,", "No tienes turnos esta semana", "semana 49 de 2026", "en Centro")
+		assertThat(first.text()).contains("Hola Ana,", "No tienes turnos asignados esta semana", "semana 49 de 2026", "en Centro")
 				.doesNotContain("Saldo");
-		assertThat(first.html()).contains("No tienes turnos esta semana", "<strong>Centro</strong>");
+		assertThat(first.html()).contains("No tienes turnos asignados esta semana", "<strong>Centro</strong>");
 
-		var later = builder.buildNoShifts("Centro", new IsoWeek(2026, 49), employee("Ana", "0.00"), true);
+		var later = builder.buildNoShifts("Centro", new IsoWeek(2026, 49), employee("Ana", "0.00"), false);
 		assertThat(later.subject()).isEqualTo("Tu horario actualizado de la semana 2026-W49");
 		assertThat(later.text()).contains("Ya no tienes turnos la semana 49 de 2026");
 	}
@@ -112,9 +112,9 @@ class WeeklyScheduleEmailBuilderTest {
 	void publishedEmailsEscapeHtmlInNameAndStore() {
 		var schedule = builder.buildPublished("A&B <Tienda>", new IsoWeek(2026, 49), publishedWithSplitShift(),
 				new AssignmentHours(new BigDecimal("8.00"), new BigDecimal("12.00")),
-				employee("<script>x</script>", "0.00"), false);
+				employee("<script>x</script>", "0.00"), true);
 		var none = builder.buildNoShifts("A&B <Tienda>", new IsoWeek(2026, 49), employee("<script>x</script>", "0.00"),
-				false);
+				true);
 
 		for (var message : List.of(schedule, none)) {
 			assertThat(message.html()).doesNotContain("<script>").contains("&lt;script&gt;x&lt;/script&gt;",

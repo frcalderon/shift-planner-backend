@@ -81,14 +81,14 @@ public class WeeklyScheduleEmailBuilder {
 	}
 
 	public EmailMessage buildPublished(String storeName, IsoWeek week, PublishedEmployee published,
-			AssignmentHours hours, Employee employee, boolean republication) {
+			AssignmentHours hours, Employee employee, boolean firstTime) {
 		var from = week.monday();
 		var dates = dates(week);
 		var contracted = hours(hours.contractedHours());
 		var planned = hours(hours.plannedHours());
-		var intro = republication
-				? "Tu horario de la semana %d de %d (%s) en %s ha cambiado. Este es tu horario actualizado:"
-				: "Ya está publicado tu horario de la semana %d de %d (%s) en %s:";
+		var intro = firstTime
+				? "Ya está publicado tu horario de la semana %d de %d (%s) en %s:"
+				: "Tu horario de la semana %d de %d (%s) en %s ha cambiado. Este es tu horario actualizado:";
 
 		var text = new StringBuilder();
 		text.append("Hola ").append(employee.name()).append(",\n\n");
@@ -117,15 +117,15 @@ public class WeeklyScheduleEmailBuilder {
 		html.append("</ul>");
 		html.append("</body></html>");
 
-		return new EmailMessage(employee.email(), publishedSubject(week, republication), text.toString(),
+		return new EmailMessage(employee.email(), publishedSubject(week, firstTime), text.toString(),
 				html.toString());
 	}
 
-	public EmailMessage buildNoShifts(String storeName, IsoWeek week, Employee employee, boolean republication) {
+	public EmailMessage buildNoShifts(String storeName, IsoWeek week, Employee employee, boolean firstTime) {
 		var dates = dates(week);
-		var sentence = republication
-				? "Ya no tienes turnos la semana %d de %d (%s) en %s."
-				: "No tienes turnos esta semana: la semana %d de %d (%s) en %s.";
+		var sentence = firstTime
+				? "No tienes turnos asignados esta semana: la semana %d de %d (%s) en %s."
+				: "Ya no tienes turnos la semana %d de %d (%s) en %s.";
 
 		var text = "Hola " + employee.name() + ",\n\n"
 				+ sentence.formatted(week.week(), week.year(), dates, storeName) + "\n";
@@ -133,11 +133,11 @@ public class WeeklyScheduleEmailBuilder {
 				+ sentence.formatted(week.week(), week.year(), dates, "<strong>" + escape(storeName) + "</strong>")
 				+ "</p></body></html>";
 
-		return new EmailMessage(employee.email(), publishedSubject(week, republication), text, html);
+		return new EmailMessage(employee.email(), publishedSubject(week, firstTime), text, html);
 	}
 
-	private static String publishedSubject(IsoWeek week, boolean republication) {
-		return (republication ? "Tu horario actualizado de la semana " : "Tu horario de la semana ") + period(week);
+	private static String publishedSubject(IsoWeek week, boolean firstTime) {
+		return (firstTime ? "Tu horario de la semana " : "Tu horario actualizado de la semana ") + period(week);
 	}
 
 	private static String period(IsoWeek week) {

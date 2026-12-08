@@ -71,18 +71,19 @@ public class PublishWeekUseCase {
 				now, publishedBy, diff.snapshot()));
 		var notified = diff.notified();
 		if (!notified.isEmpty()) {
-			events.publishEvent(new WeekPublishedEvent(saved.id(), storeId, week, previous.isPresent(),
+			events.publishEvent(new WeekPublishedEvent(saved.id(), storeId, week,
 					notified.stream().map(PublishWeekUseCase::toRecipient).toList()));
 		}
 		return new WeekPublicationResult(saved, notified.stream().map(PublicationDiff.Change::employeeId).toList());
 	}
 
 	private static WeekPublishedEvent.Recipient toRecipient(PublicationDiff.Change change) {
+		var firstTime = change.status() == PublicationDiff.Status.NEW;
 		if (change.current() == null || change.current().shifts().isEmpty()) {
-			return new WeekPublishedEvent.Recipient(change.employeeId(), WeekPublishedEvent.Kind.NO_SHIFTS,
+			return new WeekPublishedEvent.Recipient(change.employeeId(), WeekPublishedEvent.Kind.NO_SHIFTS, firstTime,
 					change.current(), change.entry() == null ? null : change.entry().hours());
 		}
-		return new WeekPublishedEvent.Recipient(change.employeeId(), WeekPublishedEvent.Kind.SCHEDULE,
+		return new WeekPublishedEvent.Recipient(change.employeeId(), WeekPublishedEvent.Kind.SCHEDULE, firstTime,
 				change.current(), change.entry().hours());
 	}
 

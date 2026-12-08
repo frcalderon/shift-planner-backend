@@ -77,9 +77,9 @@ class WeekPublishedNotificationListenerTest {
 				new EmailDelivery(sender, retry));
 		when(getStore.get(storeId)).thenReturn(new Store(storeId, "Centro", null, null));
 		when(listEmployees.list(any())).thenReturn(List.of(ana, bea, carla));
-		event = new WeekPublishedEvent(UUID.randomUUID(), storeId, WEEK, true,
-				List.of(schedule(ana), new Recipient(bea.id(), Kind.NO_SHIFTS, null, null),
-						new Recipient(carla.id(), Kind.NO_SHIFTS, null, null)));
+		event = new WeekPublishedEvent(UUID.randomUUID(), storeId, WEEK,
+				List.of(schedule(ana), new Recipient(bea.id(), Kind.NO_SHIFTS, false, null, null),
+						new Recipient(carla.id(), Kind.NO_SHIFTS, true, null, null)));
 	}
 
 	@Test
@@ -90,15 +90,20 @@ class WeekPublishedNotificationListenerTest {
 				"carla@example.com");
 		assertThat(sent.get(0).text()).contains("lunes 7 de diciembre de 2026: 09:00–13:00", "Horas planificadas: 4,00 h");
 		assertThat(sent.get(1).text()).contains("Ya no tienes turnos");
-		assertThat(sent).extracting(EmailMessage::subject).containsOnly("Tu horario actualizado de la semana 2026-W50");
+		assertThat(sent.get(2).text()).contains("No tienes turnos asignados esta semana");
+		assertThat(sent).extracting(EmailMessage::subject).containsExactly("Tu horario actualizado de la semana 2026-W50",
+				"Tu horario actualizado de la semana 2026-W50", "Tu horario de la semana 2026-W50");
 	}
 
 	@Test
-	void usesTheFirstPublicationWordingWhenItIsNotARepublication() {
-		listener.on(new WeekPublishedEvent(event.publicationId(), storeId, WEEK, false, event.recipients()));
+	void usesTheFirstTimeWordingForNewRecipients() {
+		var recipient = schedule(ana);
+		listener.on(new WeekPublishedEvent(event.publicationId(), storeId, WEEK,
+				List.of(new Recipient(recipient.employeeId(), Kind.SCHEDULE, true, recipient.published(),
+						recipient.hours()))));
 
-		assertThat(sent.get(1).text()).contains("No tienes turnos esta semana");
 		assertThat(sent.get(0).subject()).isEqualTo("Tu horario de la semana 2026-W50");
+		assertThat(sent.get(0).text()).contains("Ya está publicado tu horario");
 	}
 
 	@Test
@@ -133,7 +138,7 @@ class WeekPublishedNotificationListenerTest {
 
 	@Test
 	void sendsNothingWithoutRecipients() {
-		listener.on(new WeekPublishedEvent(event.publicationId(), storeId, WEEK, false, List.of()));
+		listener.on(new WeekPublishedEvent(event.publicationId(), storeId, WEEK, List.of()));
 
 		assertThat(sent).isEmpty();
 	}
@@ -141,7 +146,7 @@ class WeekPublishedNotificationListenerTest {
 	private Recipient schedule(Employee employee) {
 		var published = new PublishedEmployee(employee.id(), new BigDecimal("8.00"),
 				List.of(new PublishedShift(DayOfWeek.MONDAY, LocalTime.of(9, 0), LocalTime.of(13, 0))));
-		return new Recipient(employee.id(), Kind.SCHEDULE, published,
+		return new Recipient(employee.id(), Kind.SCHEDULE, false, published,
 				new AssignmentHours(new BigDecimal("8.00"), new BigDecimal("4.00")));
 	}
 

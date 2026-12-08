@@ -116,6 +116,29 @@ class WeekPublicationEmailIT {
 	}
 
 	@Test
+	void aRepublicationWordsEachEmailByRecipientStatus() throws Exception {
+		publish().expectStatus().isCreated();
+		await().atMost(Duration.ofSeconds(10)).until(() -> GREEN_MAIL.getReceivedMessages().length == 3);
+		GREEN_MAIL.purgeEmailFromAllMailboxes();
+
+		jdbc.update("update shifts set start_time = '10:00' where assignment_id = ?::uuid and start_time = '09:00'",
+				plan[0].id());
+		new WeekFixtures(client).assignment(storeId, "Dani", "6", YEAR, WEEK);
+		publish().expectStatus().isCreated();
+
+		await().atMost(Duration.ofSeconds(10)).until(() -> GREEN_MAIL.getReceivedMessages().length == 2);
+		var byRecipient = textByRecipient();
+		assertThat(byRecipient).containsOnlyKeys("ana@example.com", "dani@example.com");
+		assertThat(byRecipient.get("ana@example.com")).contains("ha cambiado", "10:00–13:00");
+		assertThat(byRecipient.get("dani@example.com")).contains("No tienes turnos asignados esta semana")
+				.doesNotContain("Ya no tienes turnos", "ha cambiado");
+		var subjects = Arrays.stream(GREEN_MAIL.getReceivedMessages()).collect(
+				Collectors.toMap(WeekPublicationEmailIT::recipient, WeekPublicationEmailIT::subject));
+		assertThat(subjects.get("ana@example.com")).isEqualTo("Tu horario actualizado de la semana 2099-W10");
+		assertThat(subjects.get("dani@example.com")).isEqualTo("Tu horario de la semana 2099-W10");
+	}
+
+	@Test
 	void republishingWithoutChangesSendsNothing() throws Exception {
 		publish().expectStatus().isCreated();
 		await().atMost(Duration.ofSeconds(10)).until(() -> GREEN_MAIL.getReceivedMessages().length == 3);
@@ -135,7 +158,7 @@ class WeekPublicationEmailIT {
 		publish().expectStatus().isCreated();
 
 		await().atMost(Duration.ofSeconds(10)).until(() -> GREEN_MAIL.getReceivedMessages().length == 1);
-		assertThat(textByRecipient().get("dani@example.com")).contains("No tienes turnos esta semana");
+		assertThat(textByRecipient().get("dani@example.com")).contains("No tienes turnos asignados esta semana");
 	}
 
 	@Test
@@ -167,6 +190,15 @@ class WeekPublicationEmailIT {
 	private static String recipient(MimeMessage message) {
 		try {
 			return message.getAllRecipients()[0].toString();
+		}
+		catch (Exception e) {
+			throw new IllegalStateException(e);
+		}
+	}
+
+	private static String subject(MimeMessage message) {
+		try {
+			return message.getSubject();
 		}
 		catch (Exception e) {
 			throw new IllegalStateException(e);

@@ -25,6 +25,7 @@ import com.frcalderon.shiftplanner.IntegrationTest;
 import com.frcalderon.shiftplanner.TestTokens;
 import com.frcalderon.shiftplanner.shared.domain.IsoWeek;
 import com.frcalderon.shiftplanner.shared.domain.WeekLockGuard;
+import com.frcalderon.shiftplanner.week.domain.repository.WeekClosureRepository;
 
 @IntegrationTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureRestTestClient
@@ -46,6 +47,9 @@ class WeekPublicationConcurrencyIT {
 	private WeekLockGuard guard;
 
 	@Autowired
+	private WeekClosureRepository closures;
+
+	@Autowired
 	private PlatformTransactionManager transactionManager;
 
 	private TransactionTemplate tx;
@@ -63,27 +67,39 @@ class WeekPublicationConcurrencyIT {
 	}
 
 	@Test
-	void parallelPublicationsAreSerializedAndOnlyTheFirstNotifies() throws Exception {
-		var start = new CountDownLatch(1);
+	void parallelPublicationsAreSerializedAndOnlyOneNotifies() throws Exception {
+		var holdsLock = new CountDownLatch(1);
+		var release = new CountDownLatch(1);
 		var bodies = new ArrayList<String>();
-		try (var executor = Executors.newFixedThreadPool(2)) {
+		try (var executor = Executors.newFixedThreadPool(3)) {
+			var holder = executor.submit(() -> tx.executeWithoutResult(status -> {
+				closures.lockExclusive(UUID.fromString(storeId), new IsoWeek(2026, 50));
+				holdsLock.countDown();
+				await(release);
+			}));
+			assertThat(holdsLock.await(10, TimeUnit.SECONDS)).isTrue();
+
 			var futures = new ArrayList<java.util.concurrent.Future<String>>();
 			for (int i = 0; i < 2; i++) {
 				futures.add(executor.submit(() -> {
-					start.await();
 					var result = client.post().uri(PUBLISH_URI, storeId, 2026, 50).exchange().returnResult();
 					assertThat(result.getStatus().value()).isEqualTo(201);
 					return new String(result.getResponseBodyContent());
 				}));
 			}
-			start.countDown();
+			awaitAdvisoryLockWaiters(2);
+
+			release.countDown();
+			holder.get(10, TimeUnit.SECONDS);
 			for (var future : futures) {
 				bodies.add(future.get(60, TimeUnit.SECONDS));
 			}
 		}
 
 		var withNotified = bodies.stream().filter(b -> !b.contains("\"notifiedEmployeeIds\":[]")).toList();
+		var withNobody = bodies.stream().filter(b -> b.contains("\"notifiedEmployeeIds\":[]")).toList();
 		assertThat(withNotified).hasSize(1);
+		assertThat(withNobody).hasSize(1);
 		assertThat(withNotified.getFirst()).contains(plan[0].employeeId(), plan[1].employeeId(), plan[2].employeeId());
 		assertThat(count("week_publications")).isEqualTo(1);
 		assertThat(count("week_publication_employees")).isEqualTo(3);
@@ -105,7 +121,7 @@ class WeekPublicationConcurrencyIT {
 			var publication = executor.submit(() -> client.post().uri(PUBLISH_URI, storeId, 2026, 50).exchange()
 					.returnResult());
 			assertThatThrownBy(() -> publication.get(1, TimeUnit.SECONDS)).isInstanceOf(TimeoutException.class);
-			awaitAdvisoryLockWaiter();
+			awaitAdvisoryLockWaiters(1);
 
 			commitEditor.countDown();
 			editor.get(10, TimeUnit.SECONDS);
@@ -118,17 +134,17 @@ class WeekPublicationConcurrencyIT {
 				String.class, plan[0].employeeId())).isEqualTo("2.00");
 	}
 
-	private void awaitAdvisoryLockWaiter() throws InterruptedException {
+	private void awaitAdvisoryLockWaiters(int expected) throws InterruptedException {
 		var deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
 		while (System.nanoTime() < deadline) {
 			var waiting = jdbc.queryForObject(
 					"select count(*) from pg_locks where locktype = 'advisory' and not granted", Integer.class);
-			if (waiting != null && waiting > 0) {
+			if (waiting != null && waiting >= expected) {
 				return;
 			}
 			Thread.sleep(50);
 		}
-		throw new AssertionError("the publication is not waiting on the advisory lock");
+		throw new AssertionError("the publications are not waiting on the advisory lock");
 	}
 
 	private static void await(CountDownLatch latch) {
