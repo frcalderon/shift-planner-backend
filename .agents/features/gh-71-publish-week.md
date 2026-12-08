@@ -169,3 +169,4 @@ Las fases 2 y 3 son independientes entre si; ambas dependen de la 1. Una sola PR
 
 ## Registro
 - 2026-12-08 — creado y planificado (3 fases) sobre `develop` `7e4ea33`. `plan_approved: no`.
+- 2026-12-08 — fase 1 hecha (publicar semana: V12, dominio, caso de uso, endpoint, evento, tests; `./mvnw verify` verde: 581 unitarios + 333 IT) en `57b5ca6`.
