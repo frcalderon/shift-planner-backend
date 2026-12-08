@@ -1,5 +1,7 @@
 package com.frcalderon.shiftplanner.store.infrastructure.adapter.out.jpa;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -45,6 +47,22 @@ class StoreJpaAdapter implements StoreRepository {
 				PageRequest.of(page, size));
 		return new PageResult<>(result.map(mapper::toDomain).getContent(), result.getNumber(),
 				result.getSize(), result.getTotalElements());
+	}
+
+	@Override
+	public PageResult<Store> findAllByIds(Collection<UUID> ids, int page, int size) {
+		if (ids.isEmpty()) {
+			return new PageResult<>(List.of(), page, size, 0);
+		}
+		Page<StoreJpaEntity> result = repository.findAll(
+				StoreSpecifications.idIn(ids).and(StoreSpecifications.orderedByNameAndId()), PageRequest.of(page, size));
+		return new PageResult<>(result.map(mapper::toDomain).getContent(), result.getNumber(),
+				result.getSize(), result.getTotalElements());
+	}
+
+	@Override
+	public List<UUID> findExistingIds(Collection<UUID> ids) {
+		return repository.findAllById(ids).stream().map(StoreJpaEntity::getId).toList();
 	}
 
 	@Override

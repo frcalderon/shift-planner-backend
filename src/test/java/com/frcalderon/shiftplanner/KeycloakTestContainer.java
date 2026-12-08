@@ -33,6 +33,10 @@ public class KeycloakTestContainer extends GenericContainer<KeycloakTestContaine
 		waitingFor(Wait.forHttp("/realms/" + REALM).forPort(HTTP_PORT));
 	}
 
+	public String baseUrl() {
+		return "http://" + getHost() + ":" + getMappedPort(HTTP_PORT);
+	}
+
 	public String issuer() {
 		return "http://" + getHost() + ":" + getMappedPort(HTTP_PORT) + "/realms/" + REALM;
 	}

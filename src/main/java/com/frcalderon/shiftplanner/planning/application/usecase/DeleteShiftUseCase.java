@@ -9,6 +9,7 @@ import com.frcalderon.shiftplanner.planning.application.mapper.ShiftMapper;
 import com.frcalderon.shiftplanner.planning.domain.exception.ShiftNotFoundException;
 import com.frcalderon.shiftplanner.planning.domain.repository.ShiftRepository;
 import com.frcalderon.shiftplanner.shared.domain.WeekLockGuard;
+import com.frcalderon.shiftplanner.store.application.StoreAccessGuard;
 
 @Service
 @Transactional
@@ -29,8 +30,8 @@ public class DeleteShiftUseCase {
 
 	public void delete(UUID id, long version) {
 		var existing = shifts.findById(id).orElseThrow(() -> new ShiftNotFoundException(id));
-		var deleted = shiftMapper.toDeleted(existing, version);
 		var assignment = getAssignment.get(existing.assignmentId());
+		var deleted = shiftMapper.toDeleted(existing, version);
 		weekLock.ensureOpen(assignment.storeId(), assignment.week());
 		shifts.delete(deleted);
 	}

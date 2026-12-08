@@ -113,8 +113,8 @@ class ShiftUseCasesTest {
 		var missing = UUID.randomUUID();
 		given(shifts.findById(missing)).willReturn(Optional.empty());
 
-		assertThat(new GetShiftUseCase(shifts).get(existing.id())).isEqualTo(existing);
-		assertThatThrownBy(() -> new GetShiftUseCase(shifts).get(missing)).isInstanceOf(ShiftNotFoundException.class);
+		assertThat(new GetShiftUseCase(shifts, getAssignment).get(existing.id())).isEqualTo(existing);
+		assertThatThrownBy(() -> new GetShiftUseCase(shifts, getAssignment).get(missing)).isInstanceOf(ShiftNotFoundException.class);
 	}
 
 	@Test

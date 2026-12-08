@@ -12,6 +12,7 @@ import com.frcalderon.shiftplanner.planning.application.rule.ShiftRules;
 import com.frcalderon.shiftplanner.planning.domain.Shift;
 import com.frcalderon.shiftplanner.planning.domain.exception.ShiftNotFoundException;
 import com.frcalderon.shiftplanner.planning.domain.repository.ShiftRepository;
+import com.frcalderon.shiftplanner.store.application.StoreAccessGuard;
 
 @Service
 @Transactional
@@ -32,8 +33,9 @@ public class UpdateShiftUseCase {
 
 	public Shift update(UUID id, long version, DayOfWeek day, LocalTime startTime, LocalTime endTime) {
 		var existing = shifts.findById(id).orElseThrow(() -> new ShiftNotFoundException(id));
+		var assignment = getAssignment.get(existing.assignmentId());
 		var updated = shiftMapper.toUpdated(existing, day, startTime, endTime, version);
-		rules.check(getAssignment.get(existing.assignmentId()), updated);
+		rules.check(assignment, updated);
 		return shifts.save(updated);
 	}
 

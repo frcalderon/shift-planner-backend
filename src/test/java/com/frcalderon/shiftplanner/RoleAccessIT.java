@@ -92,8 +92,10 @@ class RoleAccessIT {
 	}
 
 	@Test
-	void managerCanCreateAnAssignment() {
-		client.post().uri("/api/v1/stores/" + storeId + "/weeks/2026/43/assignments").headers(tokens.asManager())
+	void managerCanCreateAnAssignmentInTheirStore() {
+		jdbc.update("insert into manager_stores (manager_id, store_id, created_by) values (?, ?::uuid, 'test')", "m-1",
+				storeId);
+		client.post().uri("/api/v1/stores/" + storeId + "/weeks/2026/43/assignments").headers(tokens.asManager("m-1"))
 				.contentType(MediaType.APPLICATION_JSON).body("{\"employeeId\":\"" + employeeId + "\"}")
 				.exchange().expectStatus().isCreated();
 

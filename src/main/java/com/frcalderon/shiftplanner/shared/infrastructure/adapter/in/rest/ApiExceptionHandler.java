@@ -23,10 +23,15 @@ import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
+import com.frcalderon.shiftplanner.shared.domain.exception.AccessDeniedDomainException;
 import com.frcalderon.shiftplanner.shared.domain.exception.BusinessRuleViolationException;
 import com.frcalderon.shiftplanner.shared.domain.exception.DomainValidationException;
+import com.frcalderon.shiftplanner.shared.domain.exception.ExternalServiceUnavailableException;
 import com.frcalderon.shiftplanner.shared.domain.exception.ResourceNotFoundException;
 
+import lombok.extern.slf4j.Slf4j;
+
+@Slf4j
 public abstract class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
 	public static final int CONTEXT_ORDER = 0;
@@ -34,6 +39,18 @@ public abstract class ApiExceptionHandler extends ResponseEntityExceptionHandler
 	@ExceptionHandler(ResourceNotFoundException.class)
 	protected ProblemDetail handleResourceNotFound(ResourceNotFoundException ex) {
 		return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+	}
+
+	@ExceptionHandler(AccessDeniedDomainException.class)
+	protected ProblemDetail handleAccessDenied(AccessDeniedDomainException ex) {
+		return ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, ex.getMessage());
+	}
+
+	@ExceptionHandler(ExternalServiceUnavailableException.class)
+	protected ProblemDetail handleExternalServiceUnavailable(ExternalServiceUnavailableException ex) {
+		log.warn("{}", ex.getMessage(), ex.getCause());
+		return ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE,
+				"The identity provider is temporarily unavailable.");
 	}
 
 	@ExceptionHandler(BusinessRuleViolationException.class)

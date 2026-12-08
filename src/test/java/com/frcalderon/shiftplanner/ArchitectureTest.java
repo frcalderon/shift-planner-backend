@@ -10,9 +10,12 @@ import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
+import com.frcalderon.shiftplanner.planning.application.usecase.GetAssignmentUseCase;
 import com.frcalderon.shiftplanner.shared.infrastructure.adapter.in.rest.ApiExceptionHandler;
 import com.frcalderon.shiftplanner.shared.infrastructure.security.AdminOnly;
 import com.frcalderon.shiftplanner.shared.infrastructure.security.AdminOrManager;
+import com.frcalderon.shiftplanner.store.application.StoreAccessGuard;
+import com.frcalderon.shiftplanner.store.application.usecase.GetStoreUseCase;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.junit.AnalyzeClasses;
@@ -35,6 +38,18 @@ class ArchitectureTest {
 			.that().areAnnotatedWith(RestController.class).or().areAnnotatedWith(Controller.class)
 			.should().beAnnotatedWith(AdminOrManager.class).orShould().beAnnotatedWith(AdminOnly.class)
 			.because("a new endpoint must pick @AdminOrManager or @AdminOnly, not permitAll or plain authentication");
+
+	@ArchTest
+	static final ArchRule storeScopedUseCasesCheckStoreAccess = classes()
+			.that().resideInAnyPackage("com.frcalderon.shiftplanner.schedule.application.usecase",
+					"com.frcalderon.shiftplanner.planning.application.usecase",
+					"com.frcalderon.shiftplanner.week.application.usecase")
+			.and().haveSimpleNameEndingWith("UseCase").and().areNotNestedClasses()
+			.should().dependOnClassesThat().haveFullyQualifiedName(StoreAccessGuard.class.getName())
+			.orShould().dependOnClassesThat().haveFullyQualifiedName(GetStoreUseCase.class.getName())
+			.orShould().dependOnClassesThat().haveFullyQualifiedName(GetAssignmentUseCase.class.getName())
+			.because("data of a store must go through StoreAccessGuard (directly or via GetStoreUseCase/GetAssignmentUseCase)"
+					+ " so a MANAGER cannot reach stores that are not assigned to them");
 
 	@ArchTest
 	static final ArchRule domainIsFrameworkFree = noClasses()
