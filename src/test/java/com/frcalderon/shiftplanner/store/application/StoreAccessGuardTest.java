@@ -102,4 +102,20 @@ class StoreAccessGuardTest {
 		verifyNoInteractions(managerStores);
 	}
 
+	@Test
+	void canAccessDoesNotThrow() {
+		user(Role.MANAGER);
+		given(managerStores.findStoreIds(new ManagerId("sub-1"))).willReturn(Set.of(assigned));
+
+		assertThat(guard().canAccess(assigned)).isTrue();
+		assertThat(guard().canAccess(other)).isFalse();
+	}
+
+	@Test
+	void canAccessIsTrueForAdminAndInternalCalls() {
+		given(currentUser.current()).willReturn(Optional.empty());
+
+		assertThat(guard().canAccess(other)).isTrue();
+	}
+
 }

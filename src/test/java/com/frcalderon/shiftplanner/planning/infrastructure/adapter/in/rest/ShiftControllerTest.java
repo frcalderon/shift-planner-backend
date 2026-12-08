@@ -187,26 +187,41 @@ class ShiftControllerTest {
 
 	@Test
 	void postWithAnOverlapReturns409WithTheConflictingShiftId() {
+		var storeId = UUID.randomUUID();
 		var conflicting = UUID.randomUUID();
-		given(createShift.create(any(), any(), any(), any())).willThrow(new ShiftOverlapException(conflicting));
+		given(createShift.create(any(), any(), any(), any())).willThrow(new ShiftOverlapException(other(conflicting), storeId, "Centro"));
 
 		var result = post(body(assignmentId, 1, "09:00", "18:00"));
 
 		assertThat(result).hasStatus(409).hasContentType(PROBLEM_JSON);
 		assertThat(result).bodyJson().extractingPath("$.code").isEqualTo("SHIFT_OVERLAP");
 		assertThat(result).bodyJson().extractingPath("$.conflictingShiftId").isEqualTo(conflicting.toString());
+		assertThat(result).bodyJson().extractingPath("$.conflictingStoreId").isEqualTo(storeId.toString());
+		assertThat(result).bodyJson().extractingPath("$.conflictingStoreName").isEqualTo("Centro");
+		assertThat(result).bodyJson().extractingPath("$.conflictingDayOfWeek").isEqualTo(3);
+		assertThat(result).bodyJson().extractingPath("$.conflictingStartTime").isEqualTo("10:00");
+		assertThat(result).bodyJson().extractingPath("$.conflictingEndTime").isEqualTo("12:30");
+		assertThat(result).bodyJson().extractingPath("$.conflictingStoreHidden").isEqualTo(false);
 	}
 
 	@Test
 	void putWithAnOverlapReturns409() {
 		var conflicting = UUID.randomUUID();
-		given(updateShift.update(any(), anyLong(), any(), any(), any())).willThrow(new ShiftOverlapException(conflicting));
+		given(updateShift.update(any(), anyLong(), any(), any(), any())).willThrow(new ShiftOverlapException(other(conflicting), null, null));
 
 		var result = put("0", "{\"dayOfWeek\":2,\"startTime\":\"10:00\",\"endTime\":\"15:30\"}");
 
 		assertThat(result).hasStatus(409).hasContentType(PROBLEM_JSON);
 		assertThat(result).bodyJson().extractingPath("$.code").isEqualTo("SHIFT_OVERLAP");
 		assertThat(result).bodyJson().extractingPath("$.conflictingShiftId").isEqualTo(conflicting.toString());
+		assertThat(result).bodyJson().extractingPath("$.conflictingDayOfWeek").isEqualTo(3);
+		assertThat(result).bodyJson().extractingPath("$.conflictingStoreHidden").isEqualTo(true);
+		assertThat(result).bodyJson().doesNotHavePath("$.conflictingStoreId");
+		assertThat(result).bodyJson().doesNotHavePath("$.conflictingStoreName");
+	}
+
+	private Shift other(UUID id) {
+		return new Shift(id, UUID.randomUUID(), DayOfWeek.WEDNESDAY, LocalTime.of(10, 0), LocalTime.of(12, 30), null);
 	}
 
 	@Test

@@ -123,6 +123,11 @@ com.frcalderon.shiftplanner
   por nombre con `shared/infrastructure/adapter/out/jpa/ConstraintViolations.isViolationOf`.
   Los turnos (`Shift`) cuelgan de la asignación con `on delete cascade`; las reglas que dependan de otros datos (solape, horario de
   tienda, semana bloqueada) van en `planning/application/rule/ShiftRules`, invocado por `CreateShiftUseCase` y `UpdateShiftUseCase`.
+  El 409 `SHIFT_OVERLAP` lleva, junto a `conflictingShiftId`, `conflictingDayOfWeek` (ISO), `conflictingStartTime`/`conflictingEndTime`
+  (`HH:mm`) y `conflictingStoreHidden` (siempre presente) y, solo si es `false`, `conflictingStoreId`/`conflictingStoreName`. `ShiftRules`
+  resuelve la tienda del turno en conflicto por su asignación y pregunta antes a `StoreAccessGuard.canAccess` (no lanza): si el usuario (un
+  MANAGER sin esa tienda) no puede verla, no llama a `GetStoreUseCase` (daría 403), omite id y nombre y pone `conflictingStoreHidden: true`.
+  ADMIN y llamadas internas siempre reciben la tienda. Nunca se envían nulos.
   Las horas planificadas se calculan solo con `planning/domain/PlannedHours` (`of` y `byAssignment`, minutos en `long` → `BigDecimal` de 2
   decimales); las vistas por lote (#19/#21) cargan los turnos con `ShiftRepository.findByAssignmentIds` (una consulta) y agrupan con
   `PlannedHours.byAssignment`, nunca una consulta por asignación.

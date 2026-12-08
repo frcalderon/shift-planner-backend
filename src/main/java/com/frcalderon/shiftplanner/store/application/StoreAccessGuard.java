@@ -40,6 +40,10 @@ public class StoreAccessGuard {
 		});
 	}
 
+	public boolean canAccess(UUID storeId) {
+		return restrictedStoreIds().map(allowed -> allowed.contains(storeId)).orElse(true);
+	}
+
 	/** Empty when the current user can see every store, otherwise the stores they may access. */
 	public Optional<Set<UUID>> restrictedStoreIds() {
 		Optional<CurrentUser> user = currentUser.current();
