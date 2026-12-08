@@ -1,6 +1,6 @@
 ---
 slug: gh-19-21-22-week-closure
-state: ready  # draft | planned | implementing | checking | ready | closed | needs-decision
+state: closed  # draft | planned | implementing | checking | ready | closed | needs-decision
 size: L
 risk: high              # cierre irreversible que mueve saldos + concurrencia cierre/edicion
 plan_approved: yes
@@ -215,3 +215,5 @@ Rama `feature/GH-22-lock-closed-weeks`, desde develop con la fase 2 mergeada (y 
 - Candidato `ba954b661afaa6fd` (base `2bae907`), revisión opus riesgo medium-high: approved-with-notes, sin bloqueantes. Cobertura completa de las 8 escrituras; sin ciclos de deadlock (cada transacción toma como mucho un advisory lock y siempre antes de los row locks; el cierre solo bloquea filas de employees, los editores solo advisory + filas de asignaciones); orden de errores 400 → 404 → WEEK_CLOSED → otros 409 → 412.
 - Corrección única: `WeekLockConcurrencyIT` espera a ver el waiter en `pg_locks` antes de liberar; descripciones de la spec (`EmployeeAlreadyAssigned`, `deleteWeekSchedule`); nota en AGENTS.md sobre `closedWeeks` para #17. Candidato final `370332d545d2aa42`.
 - Tests: 475 unit + 266 IT.
+
+- 2026-12-08 — Cerrado: todas las issues del documento mergeadas en develop.

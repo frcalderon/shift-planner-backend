@@ -1,6 +1,6 @@
 ---
 slug: gh-45-week-closure-email
-state: ready  # draft | planned | implementing | checking | ready | closed | needs-decision
+state: closed  # draft | planned | implementing | checking | ready | closed | needs-decision
 size: L
 risk: medium            # sin migracion ni cambio de contrato REST; riesgo en fiabilidad/PII/dependencia del contrato de #21
 plan_approved: yes
@@ -131,3 +131,5 @@ nunca afecta al cierre.
 - Candidato `8298e6c565483d4a` (base `a67bd40`), revisión sonnet riesgo medium: approved-with-notes, sin bloqueantes. Verificado: AFTER_COMMIT + @Async (lecturas en transacciones nuevas, nada en rollback/409, `@EnableAsync` sin efectos laterales), aislamiento por empleado, sin PII en logs ni subject, HTML escapado, saldo leído tras el commit, arranque sin SMTP.
 - Corrección única: fechas en español con locale `es-ES` fijo; arranque falla con mensaje claro si `app.mail.enabled=true` sin `spring.mail.host`; límites documentados (SMTP caído ≈ 3 × timeouts por empleado; correos en vuelo perdidos al apagar). Candidato final `7193f0b2bb1b43b0`.
 - Tests: 758 (unit + IT, incl. `WeekClosureEmailIT` con GreenMail).
+
+- 2026-12-08 — Cerrado: todas las issues del documento mergeadas en develop.

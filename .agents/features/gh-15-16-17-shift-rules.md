@@ -1,6 +1,6 @@
 ---
 slug: gh-15-16-17-shift-rules
-state: ready  # draft | planned | implementing | checking | ready | closed | needs-decision
+state: closed  # draft | planned | implementing | checking | ready | closed | needs-decision
 size: L
 risk: medium
 plan_approved: yes
@@ -127,3 +127,5 @@ fuera de horas (#17). Una fase, rama y PR por issue, en orden 15 -> 16 -> 17 (ca
 - Corrección única: test en la frontera ISO (2026-12-31 y 2027-01-01 → 2026-W53); V10 índice `weekly_assignments(store_id, iso_year, week_number)`; Javadoc eliminado; nota en AGENTS.md sobre la carga de turnos futuros. Candidato final `d831de5d2476f4bf`.
 - Tests: 489 unit + 274 IT. Pendiente: rebase sobre #45 antes del merge.
 - Rebasado sobre develop `54f8796` (#45): overlap `AGENTS.md` (solo adiciones: 2 líneas, 0 borradas; conflicto resuelto conservando ambos lados); candidato `85c70c570061dcb7`; tests 502 unit + 278 IT (780 total).
+
+- 2026-12-08 — Cerrado: todas las issues del documento mergeadas en develop.

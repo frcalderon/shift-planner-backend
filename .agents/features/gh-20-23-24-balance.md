@@ -1,6 +1,6 @@
 ---
 slug: gh-20-23-24-balance
-state: ready  # draft | planned | implementing | checking | ready | closed | needs-decision
+state: closed  # draft | planned | implementing | checking | ready | closed | needs-decision
 size: L
 risk: medium
 plan_approved: yes
@@ -168,3 +168,5 @@ Ninguna bloqueante. Supuestos a confirmar cuando convenga: zona horaria `Europe/
 - Notas aceptadas: `from > to` (400) antes que 404; filtro `type` tras el escaneo del índice; enum por `$ref` opcional.
 - Tests: 296 unit + 135 IT.
 - Rebasado sobre develop `5bc59ac` (#13, #50): conflictos en `BalanceMovementJpaAdapter` (se usa el helper compartido `ConstraintViolations.isViolationOf` y se conservan `findByEmployee`) y en el yaml de OpenAPI (se conservan ambos bloques, rutas de assignments y de movements). Candidato `e685191bda7e00b7`. Tests: 341 unit + 155 IT.
+
+- 2026-12-08 — Cerrado: todas las issues del documento mergeadas en develop.

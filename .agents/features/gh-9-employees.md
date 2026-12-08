@@ -1,6 +1,6 @@
 ---
 slug: gh-9-employees
-state: ready
+state: closed
 size: L
 risk: medium
 plan_approved: yes
@@ -125,3 +125,5 @@ Sonnet, riesgo medium, candidato 5bd589dc22a6fd9d: approved-with-notes, sin bloq
 ## Registro
 - 2026-12-07 — Creado y planificado (worktree `gh-9`, rama `feature/GH-9-employees`, base `800ce93`). Pendiente aprobacion del plan.
 - 2026-12-07 — Plan aprobado (max 168 h confirmado). Fases 1-3 implementadas; `./mvnw verify` en verde (177 tests unitarios/slice, 73 IT). Sin commit.
+
+- 2026-12-08 — Cerrado: todas las issues del documento mergeadas en develop.

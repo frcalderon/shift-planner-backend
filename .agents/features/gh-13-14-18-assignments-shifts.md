@@ -1,6 +1,6 @@
 ---
 slug: gh-13-14-18-assignments-shifts
-state: ready  # draft | planned | implementing | checking | ready | closed | needs-decision
+state: closed  # draft | planned | implementing | checking | ready | closed | needs-decision
 size: L                 # S | M | L
 risk: medium            # low | medium | high
 plan_approved: yes       # yes cuando el usuario aprueba el plan
@@ -181,3 +181,5 @@ Ninguna bloqueante. Defaults elegidos que el usuario puede revertir al aprobar: 
 - Candidato `c69bd24af2b0d425` (base `b4f1e8b`), revisión sonnet riesgo low: approved-with-notes, sin bloqueantes.
 - Notas aceptadas: `divide(60, 2, UNNECESSARY)` es exacto por la rejilla de 15 min (si se relajara, fallaría en vez de redondear); `PlannedHours.byAssignment` omite asignaciones sin turnos — #19/#21 deben usar `0.00` por defecto (lo recoge su plan).
 - Tests: 413 unit + 212 IT.
+
+- 2026-12-08 — Cerrado: todas las issues del documento mergeadas en develop.
