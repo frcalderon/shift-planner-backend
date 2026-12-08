@@ -17,6 +17,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import com.frcalderon.shiftplanner.store.application.StoreAccessGuard;
 import com.frcalderon.shiftplanner.employee.application.usecase.ListEmployeesByIdUseCase;
 import com.frcalderon.shiftplanner.employee.domain.Employee;
 import com.frcalderon.shiftplanner.planning.domain.Shift;
@@ -28,6 +29,9 @@ import com.frcalderon.shiftplanner.shared.domain.IsoWeek;
 
 @ExtendWith(MockitoExtension.class)
 class GetWeekPlanUseCaseTest {
+
+	@Mock
+	private StoreAccessGuard guard;
 
 	@Mock
 	private ListEmployeesByIdUseCase listEmployees;
@@ -42,7 +46,7 @@ class GetWeekPlanUseCaseTest {
 	private final IsoWeek week = new IsoWeek(2026, 43);
 
 	private GetWeekPlanUseCase useCase() {
-		return new GetWeekPlanUseCase(listEmployees, assignments, shifts);
+		return new GetWeekPlanUseCase(listEmployees, assignments, shifts, guard);
 	}
 
 	private Employee employee(String name) {

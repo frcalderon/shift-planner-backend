@@ -19,6 +19,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import com.frcalderon.shiftplanner.store.application.StoreAccessGuard;
+import com.frcalderon.shiftplanner.store.domain.exception.StoreAccessDeniedException;
 import com.frcalderon.shiftplanner.planning.application.mapper.WeeklyAssignmentMapperImpl;
 import com.frcalderon.shiftplanner.planning.domain.WeeklyAssignment;
 import com.frcalderon.shiftplanner.planning.domain.exception.AssignmentNotFoundException;
@@ -31,6 +33,9 @@ import com.frcalderon.shiftplanner.shared.domain.exception.WeekClosedException;
 
 @ExtendWith(MockitoExtension.class)
 class UpdateAndDeleteAssignmentUseCaseTest {
+
+	@Mock
+	private StoreAccessGuard guard;
 
 	@Mock
 	private WeeklyAssignmentRepository assignments;
@@ -49,11 +54,11 @@ class UpdateAndDeleteAssignmentUseCaseTest {
 	}
 
 	private UpdateAssignmentUseCase update() {
-		return new UpdateAssignmentUseCase(assignments, new WeeklyAssignmentMapperImpl(), weekLock);
+		return new UpdateAssignmentUseCase(assignments, new WeeklyAssignmentMapperImpl(), weekLock, guard);
 	}
 
 	private DeleteAssignmentUseCase delete() {
-		return new DeleteAssignmentUseCase(assignments, new WeeklyAssignmentMapperImpl(), weekLock);
+		return new DeleteAssignmentUseCase(assignments, new WeeklyAssignmentMapperImpl(), weekLock, guard);
 	}
 
 	@Test
@@ -134,6 +139,18 @@ class UpdateAndDeleteAssignmentUseCaseTest {
 		given(assignments.findById(id)).willReturn(Optional.empty());
 
 		assertThatThrownBy(() -> delete().delete(id, 0)).isInstanceOf(AssignmentNotFoundException.class);
+		verify(assignments, never()).delete(any());
+	}
+
+	@Test
+	void updateAndDeleteAreDeniedForAnInaccessibleStoreBeforeAnyWrite() {
+		given(assignments.findById(existing.id())).willReturn(Optional.of(existing));
+		doThrow(new StoreAccessDeniedException()).when(guard).ensureCanAccess(existing.storeId());
+
+		assertThatThrownBy(() -> update().update(existing.id(), 2, new BigDecimal("30")))
+				.isInstanceOf(StoreAccessDeniedException.class);
+		assertThatThrownBy(() -> delete().delete(existing.id(), 2)).isInstanceOf(StoreAccessDeniedException.class);
+		verify(assignments, never()).save(any());
 		verify(assignments, never()).delete(any());
 	}
 

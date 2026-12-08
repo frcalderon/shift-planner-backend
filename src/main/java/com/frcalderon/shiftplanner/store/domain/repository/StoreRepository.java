@@ -1,5 +1,7 @@
 package com.frcalderon.shiftplanner.store.domain.repository;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -13,6 +15,10 @@ public interface StoreRepository {
 	Optional<Store> findById(UUID id);
 
 	PageResult<Store> findAll(int page, int size);
+
+	PageResult<Store> findAllByIds(Collection<UUID> ids, int page, int size);
+
+	List<UUID> findExistingIds(Collection<UUID> ids);
 
 	void delete(Store store);
 

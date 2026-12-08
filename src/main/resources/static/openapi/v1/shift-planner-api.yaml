@@ -24,6 +24,10 @@ tags:
     description: Shifts of an assignment (a day of the week with a start and end time)
   - name: Weeks
     description: Whole week of a store (schedule, assignments, shifts and hour totals) in one call, and its closure
+  - name: Managers
+    description: >-
+      Managers (Keycloak users with the realm role `MANAGER`) and the stores they can work with. ADMIN only.
+      A manager sees and edits only the data of the stores assigned here.
 security:
   - bearerAuth: []
 paths:
@@ -1097,8 +1101,94 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalServerError'
+  /managers:
+    get:
+      tags: [Managers]
+      operationId: listManagers
+      summary: List the managers (users with the MANAGER role in Keycloak), ordered by username
+      description: Read from Keycloak on every call; answers 503 when Keycloak cannot be reached.
+      responses:
+        '200':
+          description: Managers
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ManagerResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /managers/{managerId}/stores:
+    parameters:
+      - $ref: '#/components/parameters/ManagerId'
+    get:
+      tags: [Managers]
+      operationId: getManagerStores
+      summary: Stores assigned to a manager
+      description: Does not consult Keycloak, so it also answers for ids of managers that no longer exist there.
+      responses:
+        '200':
+          description: Assigned stores
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ManagerStoresResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    put:
+      tags: [Managers]
+      operationId: replaceManagerStores
+      summary: Replace the stores assigned to a manager
+      description: >-
+        Idempotent: the given set becomes the manager's stores (an empty list removes all of them). `404` when the id
+        is not a user with the MANAGER role in Keycloak or when some store does not exist.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ManagerStoresRequest'
+      responses:
+        '200':
+          description: Assigned stores after the change
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ManagerStoresResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
 components:
   parameters:
+    ManagerId:
+      name: managerId
+      in: path
+      required: true
+      description: Keycloak id of the manager (the `sub` of their tokens)
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 255
+        example: 3f6a2c0e-8b1d-4c57-9f0a-1d2e3f4a5b6c
     IfMatch:
       name: If-Match
       in: header
@@ -1220,6 +1310,12 @@ components:
       description: >-
         Access token issued by Keycloak (realm `shift-planner`) for the audience `shift-planner-api`.
   responses:
+    ServiceUnavailable:
+      description: The identity provider (Keycloak) cannot be reached; the rest of the API is unaffected
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
     BadRequest:
       description: >-
         Invalid request; validation errors include the detail per field. Also returned for a malformed body,
@@ -1445,7 +1541,7 @@ components:
       description: >-
         The token is valid but the user lacks the required role: `ADMIN` or `MANAGER` for every operation, and
         `ADMIN` only for creating, updating and deleting stores and employees, closing a week and creating balance
-        adjustments.
+        adjustments. A MANAGER also gets 403 on any data of a store that is not assigned to them (see `/managers/{managerId}/stores`).
       content:
         application/problem+json:
           schema:
@@ -1469,6 +1565,51 @@ components:
             unexpected:
               $ref: '#/components/examples/InternalServerErrorProblem'
   schemas:
+    ManagerResponse:
+      type: object
+      required: [id, username]
+      properties:
+        id:
+          type: string
+          description: Keycloak user id (the `sub` claim of the manager's tokens)
+          example: 3f6a2c0e-8b1d-4c57-9f0a-1d2e3f4a5b6c
+        username:
+          type: string
+          example: manager
+        firstName:
+          type: string
+          nullable: true
+          example: Marta
+        lastName:
+          type: string
+          nullable: true
+          example: Gómez
+        email:
+          type: string
+          nullable: true
+          example: marta@example.com
+    ManagerStoresRequest:
+      type: object
+      required: [storeIds]
+      properties:
+        storeIds:
+          type: array
+          maxItems: 1000
+          items:
+            type: string
+            format: uuid
+          description: Replaces the whole set; duplicates are ignored
+    ManagerStoresResponse:
+      type: object
+      required: [managerId, storeIds]
+      properties:
+        managerId:
+          type: string
+        storeIds:
+          type: array
+          items:
+            type: string
+            format: uuid
     StoreRequest:
       type: object
       required: [name]

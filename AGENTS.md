@@ -134,7 +134,7 @@ com.frcalderon.shiftplanner
   trabajados, sin descontar días de tienda cerrada) y totales por día (siempre 7) y de semana, calculados en el dominio puro
   `week/domain/WeekOverview` desde minutos. `closed`/`closedAt`/`closedBy` salen de `WeekClosure`.
   Cierre (#21, irreversible): `POST /stores/{storeId}/weeks/{year}/{week}/close` → 201 `{storeId, year, week, closedAt, closedBy, movements}`
-  (`CloseWeekUseCase`, una transacción; `// TODO(#28): ADMIN only`). Orden: tienda 404 → `WEEK_NOT_ENDED` 409 (el domingo de la semana debe
+  (`CloseWeekUseCase`, una transacción; solo ADMIN). Orden: tienda 404 → `WEEK_NOT_ENDED` 409 (el domingo de la semana debe
   haber pasado en `app.timezone`; el `Clock` es un bean, los tests lo fijan) → `WeekClosureRepository.lockExclusive` (`pg_advisory_xact_lock`
   con clave `hashtextextended('week:<store>:<año>:<semana>')`, definida solo en `WeekLocks`, que también aloja el lock compartido de #22)
   → `WEEK_ALREADY_CLOSED` 409 → plan por lote → un `WEEK_CLOSURE` por asignación con `plannedHours − contractedHours ≠ 0` (positivo = la empresa
@@ -186,6 +186,22 @@ com.frcalderon.shiftplanner
   o de `GlobalExceptionHandler` (`AuthorizationDeniedException`). `@PreAuthorize` se evalúa después del binding y la
   validación: un MANAGER que llame a una operación ADMIN-only con cuerpo inválido o `If-Match` ausente/inválido recibe 400/428
   antes que 403 (aceptado: no cambia nada y solo revela la forma de la petición).
+- Managers y tiendas (#29): un MANAGER solo ve y toca las tiendas de `manager_stores` (clave = `sub` de Keycloak); ADMIN y las
+  llamadas internas sin usuario no tienen restricción. `store/application/StoreAccessGuard` (`ensureCanAccess(storeId)` -> 403
+  `StoreAccessDeniedException`; `restrictedStoreIds()` para listados) es obligatorio en todo caso de uso que lea o escriba datos de
+  una tienda, llamándolo directamente (antes de cargar la tienda, así un MANAGER recibe 403 también para ids de tienda inexistentes; en asignaciones y turnos por id se carga primero, así que el orden es 404 y luego 403, aceptado porque los ids son UUIDv7) o a
+  través de `GetStoreUseCase`/`GetAssignmentUseCase`, que ya lo llaman. Lo vigila `ArchitectureTest`
+  (`storeScopedUseCasesCheckStoreAccess`: todo `*UseCase` de `schedule`, `planning` y `week` depende de uno de los tres). Empleados y
+  movimientos de saldo no se restringen. Test de un caso de uso nuevo: mock de `StoreAccessGuard` con `doThrow(new
+  StoreAccessDeniedException())` y comprobar que no hay lectura ni escritura; y un caso en `ManagerStoreScopingIT` (propia tienda
+  2xx, otra 403). `/managers`, `/managers/{id}/stores` son `@AdminOnly`.
+- Directorio de managers (#29): `ManagerDirectory` (puerto) lo implementa `KeycloakManagerDirectory` con la Admin API (cliente
+  confidencial `shift-planner-backend`, client_credentials, solo `view-realm`/`view-users`; `spring-boot-starter-security-oauth2-client`
+  sin `oauth2Login`). Los managers se listan con el endpoint de usuarios del rol `MANAGER`: solo salen quienes lo tienen asignado directamente (no por grupo ni rol compuesto); la comprobación por usuario sí usa los roles efectivos (`role-mappings/realm/composite`). `AssignManagerStoresUseCase` consulta Keycloak fuera de la transacción y delega la escritura en `ManagerStoresReplacer`; el insert es `on conflict do nothing`. Variables: `KEYCLOAK_ADMIN_BASE_URL` (def. `http://localhost:8180`), `KEYCLOAK_REALM`,
+  `KEYCLOAK_TOKEN_URI` (opcional) y `KEYCLOAK_ADMIN_CLIENT_SECRET` (obligatoria fuera de `dev`/`test`). Keycloak caído ->
+  `ManagerDirectoryUnavailableException` -> 503 `problem+json` solo en los endpoints que consultan el directorio (`GET /managers` y
+  `PUT /managers/{id}/stores`); el resto de la API no depende de Keycloak. En ITs usa `InMemoryManagerDirectory.Config` (`@Import`);
+  `ManagerDirectoryKeycloakIT` usa el contenedor real.
 - Mensajes de error siempre en inglés, sin depender de `Accept-Language` ni del locale de la JVM
   (`spring.web.locale-resolver: fixed` + `spring.web.locale: en`); el frontend traduce a partir de `code`.
 - Persistencia JPA: el puerto expone un único `save`; el adapter mapea el dominio completo (auditoría con `version`)

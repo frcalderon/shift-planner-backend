@@ -1,13 +1,13 @@
 ---
 slug: gh-25-29-keycloak-auth
-state: planned          # draft | planned | implementing | checking | ready | closed | needs-decision
+state: ready          # draft | planned | implementing | checking | ready | closed | needs-decision
 size: L                 # S | M | L
 risk: high              # low | medium | high
 plan_approved: yes      # aprobado por el orquestador por delegación del usuario
-base: 06ee239           # origin/develop al replanificar (incluye employees, V3)
-candidate:              # hash del candidato congelado (candidate.sh), uno por fase/PR
-tests: pending          # pending | pass | fail
-review: pending         # pending | approved | approved-with-notes | changes-requested
+base: ef55c620a71af005aa855cd0ee74a8297dba9b7e
+candidate: 4e977afb79761e9f # hash del candidato congelado (candidate.sh)
+tests: pass  # pending | pass | fail
+review: approved-with-notes  # pending | approved | approved-with-notes | changes-requested
 corrections: 1          # máximo 1 (por fase)
 ---
 
@@ -276,11 +276,11 @@ Creating, editing or deleting Keycloak users from the backend.
   directorio: listado ADMIN 200, MANAGER 403; Keycloak inalcanzable → 503 problem+json); `ManagerStoreJpaAdapterIT`
   (PK, cascade al borrar tienda); `ManagerStoreScopingIT` (manager A ve solo A, 403 en B, sin tiendas → lista vacía,
   MANAGER → 403 en endpoints de asignación); slice del controller nuevo.
-- [ ] Migración y persistencia
-- [ ] Puerto `ManagerDirectory` + adaptador Keycloak (client credentials, timeouts, 503)
-- [ ] Endpoints ADMIN de listado y asignación
-- [ ] Filtrado/403 en casos de uso de store y guard reutilizable
-- [ ] Tests y docs
+- [x] Migración y persistencia
+- [x] Puerto `ManagerDirectory` + adaptador Keycloak (client credentials, timeouts, 503)
+- [x] Endpoints ADMIN de listado y asignación
+- [x] Filtrado/403 en casos de uso de store y guard reutilizable
+- [x] Tests y docs
 - Criterio de hecho: los criterios de #29 en verde; PR `Closes #29`.
 
 ## Riesgos transversales
@@ -318,6 +318,10 @@ Ninguno. Resueltos el 2026-12-07: listado de managers vía Admin API (#29) y #26
 - 2026-12-07 — Fase 1 (#25) implementada en `feature/GH-25-keycloak-dev`: Keycloak 26.8.2, realm versionado, `KeycloakRealmIT` (6 tests); `./mvnw verify` verde (294 tests). Sin commit.
 - 2026-12-07 — Fase 1: corrección acotada del review (README kc-admin-api/roles, timeout y raíz del proyecto en el contenedor de test, puerto 8180 en 127.0.0.1).
 
+- 2026-12-08 — Fase 4 (#29) implementada en `feature/GH-29-manager-store-scoping` (V11, guard, directorio Keycloak, endpoints `/managers`, ITs con Keycloak real y 503). Sin commit.
+
+- 2026-12-08 — Fase 4: corrección acotada del review (insert idempotente, 400 en storeIds nulos/managerId inválido, id UUID en el adaptador, Keycloak fuera de la transacción, roles efectivos, docs).
+
 ## Recibo de revisión — fase 1 (#25)
 - Candidato `5e4ab294575cc59b` (base `a5aa508`), revisión sonnet riesgo medium: approved-with-notes, sin bloqueantes (`view-realm` aceptado: no hay alternativa de menor privilegio sin grupos).
 - Corrección única: README con la creación del scope `kc-admin-api`, timeout de arranque de 3 min y raíz del proyecto robusta en el contenedor de test, Keycloak en `127.0.0.1:8180`. Verificada por el orquestador. Candidato final `9cc2748458adc826`.
@@ -337,3 +341,8 @@ Ninguno. Resueltos el 2026-12-07: listado de managers vía Admin API (#29) y #26
 - Candidato `7b8e6596710909be` (base `6a04bfd`), revisión opus riesgo high: approved-with-notes, sin bloqueantes. Matriz verificada operación a operación (30 operaciones: 8 `@AdminOnly`, 22 `@AdminOrManager` por clase; el nivel de método sustituye al de clase); `proxyTargetClass` sin efectos laterales; 403 problem+json sin fuga; token sin rol → 403 en todo (desviación del texto del plan, elegida por seguridad).
 - Corrección única: regla ArchUnit estricta (`@RestController`/`@Controller` deben llevar `@AdminOrManager` o `@AdminOnly`); documentado que `@PreAuthorize` corre tras binding/validación (400/428 antes que 403); imports en tests y orden en controllers. Candidato final `4c4cdc4fe7bdd6c0`.
 - Tests: 520 unit + 287 IT.
+
+## Recibo de revisión — fase 4 (#29)
+- Candidato `bda238b274afca56` (base `ef55c62`), revisión opus riesgo high: approved-with-notes, sin bloqueantes. Aislamiento verificado en todos los casos de uso de store, schedule, planning y week (comprobación antes de leer o escribir; `GetWeekPlanUseCase` comprueba por sí mismo); 403 antes que 404 para tiendas; listado filtrado en la consulta; listener asíncrono sin usuario no bloqueado y sin ruta HTTP sin rol; secreto de Keycloak por entorno, cuenta de servicio de solo lectura, oauth2-client sin `oauth2Login`, 503 genérico.
+- Corrección única: PUT idempotente (`on conflict do nothing`); `storeIds` con null y `managerId` inválido → 400; ids no UUID nunca llegan a la Admin API (404); llamadas a Keycloak fuera de la transacción (`ManagerStoresReplacer`); comprobación de rol efectivo (composite) por usuario; limitación del listado (solo rol directo) documentada; redacción de AGENTS.md sobre 404/403 por id; comentario del caso sin usuario en `StoreAccessGuard`. Candidato final `4e977afb79761e9f` (verificado por el orquestador).
+- Tests: 866 (550 unit + 316 IT), incl. ITs con Keycloak real.

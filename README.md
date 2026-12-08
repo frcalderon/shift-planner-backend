@@ -118,6 +118,17 @@ no authenticated user).
 | `KEYCLOAK_ISSUER_URI` | `http://localhost:8180/realms/shift-planner` | Expected `iss`; also used for discovery |
 | `KEYCLOAK_JWK_SET_URI` | empty | Fetch keys from here instead of discovery (internal URL when the public issuer is not reachable from the backend); `iss` is still checked against `KEYCLOAK_ISSUER_URI` |
 
+Manager endpoints (ADMIN only): `GET /api/v1/managers` lists the Keycloak users with the `MANAGER` role (read from Keycloak on every call; only users with the role assigned directly are listed, not those getting it through a group or a composite role), `GET`/`PUT /api/v1/managers/{managerId}/stores` read/replace the stores a manager can work with (`managerId` is the Keycloak
+user id, the `sub` of their tokens). A MANAGER only sees and edits data of their assigned stores (403 on any other; no stores means an
+empty store list). If Keycloak cannot be reached these two endpoints answer `503`; the rest of the API is unaffected.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `KEYCLOAK_ADMIN_BASE_URL` | `http://localhost:8180` | Keycloak base URL used for the Admin API |
+| `KEYCLOAK_REALM` | `shift-planner` | Realm to read managers from |
+| `KEYCLOAK_TOKEN_URI` | derived from the two above | Token endpoint override |
+| `KEYCLOAK_ADMIN_CLIENT_SECRET` | `dev-backend-secret` in `dev`/`test`, required otherwise | Secret of the `shift-planner-backend` service account |
+
 If Keycloak (or the JWKS) cannot be reached when a token has to be validated, the request fails with `500` and no detail (the keys are cached after the first successful fetch). Requests without a token still get `401` and health stays public.
 
 Using the API by hand: get a token as above and send `-H "Authorization: Bearer $TOKEN"`; in Swagger UI press

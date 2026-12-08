@@ -21,6 +21,7 @@ import com.frcalderon.shiftplanner.planning.domain.WeeklyAssignment;
 import com.frcalderon.shiftplanner.planning.domain.repository.ShiftRepository;
 import com.frcalderon.shiftplanner.planning.domain.repository.WeeklyAssignmentRepository;
 import com.frcalderon.shiftplanner.shared.domain.IsoWeek;
+import com.frcalderon.shiftplanner.store.application.StoreAccessGuard;
 
 /**
  * Batch entry point for other contexts (week overview, week closure): three queries however many assignments there
@@ -33,15 +34,18 @@ public class GetWeekPlanUseCase {
 	private final ListEmployeesByIdUseCase listEmployees;
 	private final WeeklyAssignmentRepository assignments;
 	private final ShiftRepository shifts;
+	private final StoreAccessGuard guard;
 
 	public GetWeekPlanUseCase(ListEmployeesByIdUseCase listEmployees, WeeklyAssignmentRepository assignments,
-			ShiftRepository shifts) {
+			ShiftRepository shifts, StoreAccessGuard guard) {
+		this.guard = guard;
 		this.listEmployees = listEmployees;
 		this.assignments = assignments;
 		this.shifts = shifts;
 	}
 
 	public List<WeekPlanEntry> get(UUID storeId, IsoWeek week) {
+		guard.ensureCanAccess(storeId);
 		var found = assignments.findByStoreAndWeek(storeId, week);
 		if (found.isEmpty()) {
 			return List.of();

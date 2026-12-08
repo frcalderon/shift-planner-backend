@@ -24,6 +24,16 @@ spring:
     open-in-view: false
   security:
     oauth2:
+      client:
+        registration:
+          keycloak-admin:
+            provider: keycloak-admin
+            client-id: shift-planner-backend
+            client-secret: ${KEYCLOAK_ADMIN_CLIENT_SECRET}
+            authorization-grant-type: client_credentials
+        provider:
+          keycloak-admin:
+            token-uri: ${KEYCLOAK_TOKEN_URI:${app.keycloak.admin.base-url}/realms/${app.keycloak.admin.realm}/protocol/openid-connect/token}
       resourceserver:
         jwt:
           issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8180/realms/shift-planner}
@@ -31,6 +41,10 @@ spring:
           audiences: shift-planner-api
 
 app:
+  keycloak:
+    admin:
+      base-url: ${KEYCLOAK_ADMIN_BASE_URL:http://localhost:8180}
+      realm: ${KEYCLOAK_REALM:shift-planner}
   mail:
     enabled: ${APP_MAIL_ENABLED:false}
     from: ${APP_MAIL_FROM:}
@@ -67,6 +81,12 @@ spring:
   docker:
     compose:
       lifecycle-management: start-only
+  security:
+    oauth2:
+      client:
+        registration:
+          keycloak-admin:
+            client-secret: ${KEYCLOAK_ADMIN_CLIENT_SECRET:dev-backend-secret}
   mail:
     host: localhost
     port: 1025
@@ -89,6 +109,12 @@ spring:
   config:
     activate:
       on-profile: test
+  security:
+    oauth2:
+      client:
+        registration:
+          keycloak-admin:
+            client-secret: ${KEYCLOAK_ADMIN_CLIENT_SECRET:dev-backend-secret}
 
 springdoc:
   swagger-ui:
