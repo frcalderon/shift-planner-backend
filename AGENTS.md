@@ -128,7 +128,7 @@ com.frcalderon.shiftplanner
   `PlannedHours.byAssignment`, nunca una consulta por asignación.
   `planning/application/usecase/GetWeekPlanUseCase` (`get(storeId, IsoWeek)` → `WeekPlanEntry`: asignación, nombre, turnos y
   `AssignmentHours`, orden nombre/id, 3 consultas fijas, sin comprobar la tienda) es la entrada de lote para vistas y cierre de semana.
-- Contexto `week` (hoja del grafo: depende de `store`, `schedule` y `planning`, nadie depende de él; vista semanal #19, cierre #21 y
+- Contexto `week` (hoja del grafo: depende de `store`, `schedule`, `planning` y `employee` (solo `ListEmployeesByIdUseCase`), nadie depende de él; vista semanal #19, cierre #21 y
   bloqueo #22): `GET /stores/{storeId}/weeks/{year}/{week}` (`GetWeekOverviewUseCase`, `readOnly` + `REPEATABLE_READ` para una lectura
   consistente) devuelve el horario efectivo actual (no congelado), asignaciones con turnos/horas, `daysWorked`/`daysOff` (= 7 − días
   trabajados, sin descontar días de tienda cerrada) y totales por día (siempre 7) y de semana, calculados en el dominio puro
@@ -146,7 +146,21 @@ com.frcalderon.shiftplanner
   `WeekLocks` y lanza `WeekClosedException` → 409 `WEEK_CLOSED`). Lo hacen `ShiftRules.check` (alta/edición de turno, primero de las reglas), `DeleteShiftUseCase`,
   `Create/Update/DeleteAssignmentUseCase` y `Replace/DeleteWeekScheduleUseCase`; orden de errores 400 → 404 → `WEEK_CLOSED` → reglas de turno → 412. `default-hours`
   no se bloquea; `ScheduleChangeGuard` (#17) usa `WeekLockGuard.closedWeeks` para ignorar semanas cerradas al buscar conflictos. `closedWeeks` carga las clausuras de los años pedidos y filtra en memoria: válido para semanas actuales y futuras, evitar rangos de años amplios.
-- Contexto `notification` (hoja del grafo: depende de `week` (solo `WeekClosedEvent`), `planning`, `employee` y `store`; nadie
+  Publicación (#71): `POST /stores/{storeId}/weeks/{year}/{week}/publish` → 201 `{storeId, year, week, publishedAt, publishedBy, notifiedEmployeeIds}`
+  (`PublishWeekUseCase`, ADMIN y MANAGER con scoping vía `GetStoreUseCase`). Guarda en `week_publications` solo la **última** publicación por tienda/semana
+  y su foto por empleado en `week_publication_employees` (horas contratadas y turnos en forma canónica ordenada, solo la codifica `PublishedShiftsCodec`);
+  republicar reemplaza la foto. Orden: 400 → tienda 404/403 → `lockExclusive` (mismo advisory lock que el cierre; las ediciones toman el compartido, así que la foto
+  es el último estado confirmado y dos publicaciones se serializan) → `WEEK_CLOSED` → `WEEK_ALREADY_ENDED` (`IsoWeek.hasEndedBy(hoy)`, también lo usa el cierre; el
+  propio domingo se puede publicar) → plan por lote → `WEEK_WITHOUT_ASSIGNMENTS` solo si la semana nunca se publicó (si ya se publicó y se vació, se puede
+  republicar para avisar a los que salieron). `PublicationDiff` (dominio puro) compara el plan con la foto: `NEW`/`UPDATED`/`REMOVED` se avisan, `UNCHANGED` no
+  (sin cambios: 201 con `notifiedEmployeeIds: []`, sin evento; las horas se comparan por valor y los ids de turno no cuentan). `WeekPublishedEvent` (en la transacción,
+  solo con destinatarios) lleva lo publicado (turnos y `AssignmentHours`, `Kind` `SCHEDULE`/`NO_SHIFTS` y `firstTime` por destinatario: `NEW`); sus listeners deben ser `AFTER_COMMIT`.
+  `publishedAt` sale del `Clock` y `publishedBy` de `CurrentUserProvider` (`"system"` sin usuario). `week_publications` cascada con tienda y empleado.
+  Vista semanal y publicación (#71): `GetWeekOverviewUseCase` lee la última publicación y `WeekOverview.of` calcula los flags con el mismo `PublicationDiff` (sin
+  segunda comparación): `published`, `publishedAt`/`publishedBy` (null sin publicar), `changedSincePublication` de semana (algún `NEW`/`UPDATED`/`REMOVED`) y por
+  asignación (`NEW`/`UPDATED`), siempre `false` si nunca se publicó, y `removedEmployees [{employeeId, employeeName}]` con los nombres en una sola consulta por lote
+  y solo si hay removidos (+1 consulta fija de publicación, +1 opcional).
+- Contexto `notification` (hoja del grafo: depende de `week` (solo `WeekClosedEvent`, `WeekPublishedEvent` y `PublishedEmployee/Shift`), `planning`, `employee` y `store`; nadie
   depende de él; #45): al cerrar una semana envía un email en español (texto y HTML, todo el texto en
   `application/service/WeeklyScheduleEmailBuilder`) a cada empleado del evento, también con diferencia 0, con turnos por día,
   contratadas/planificadas/diferencia y saldo actual (leído tras el commit). `WeekClosedNotificationListener` es
@@ -161,6 +175,15 @@ com.frcalderon.shiftplanner
   `management.health.mail.enabled=false` para que un SMTP caído no ponga la salud en DOWN. En `dev` está activado contra Mailpit
   (`docker-compose.yml`, solo loopback; SMTP 1025, UI `http://localhost:8025`). Tests: `WeekClosureEmailIT` usa GreenMail
   (`greenmail-junit5`, versión fijada en `pom.xml`) y awaitility.
+  Publicación (#71): `WeekPublishedNotificationListener` (`@Async @TransactionalEventListener(AFTER_COMMIT)`) envía a cada destinatario del
+  `WeekPublishedEvent` lo publicado que lleva el evento (turnos y horas; no relee el plan, porque una semana publicada sigue editable) y solo
+  relee tienda y empleados (nombre/email) tras el commit. Dos emails en español, sin saldo ni diferencia, en `WeeklyScheduleEmailBuilder`:
+  `buildPublished` (`SCHEDULE`: turnos por día, libres, contratadas/planificadas) y `buildNoShifts` (`NO_SHIFTS`: "no tienes turnos asignados
+  esta semana" si `firstTime`, "ya no tienes turnos" si no). El texto depende del destinatario, no de la publicación: `firstTime` (estado `NEW`: primera
+  publicación o alta posterior) usa "ya está publicado tu horario" y el asunto `Tu horario de la semana ...`; `UPDATED`/`REMOVED` usan "ha cambiado" /
+  "ya no tienes turnos" y `Tu horario actualizado de la semana ...`.
+  El bucle de envío con `RetryTemplate` (3 intentos, 1 s y 4 s), el aislamiento por empleado y el log sin PII viven en
+  `application/service/EmailDelivery`, que usan ambos listeners. Mismo best effort que el cierre (sin outbox: republicar sin cambios no reenvía).
   Cambios de horario con turnos (#17): `schedule/application/service/ScheduleChangeGuard` rechaza con 409 `SCHEDULE_CONFLICTS_WITH_SHIFTS` (extra `shiftIds`, lista de UUID) que el nuevo horario deje turnos fuera de horas. Default hours: semana ISO actual (`Clock`) y futuras de la tienda, sin override propio y no cerradas; reemplazar override: esa semana contra el nuevo horario; borrar override: esa semana contra el horario por defecto (sin configurar = cerrado). `schedule` lee los turnos por el puerto `ScheduledShiftsQuery` (`schedule/domain/repository`), implementado en `planning/infrastructure/adapter/out/jpa/ScheduledShiftsJpaAdapter` (solo `planning -> schedule`). Orden en override: 404 → `WEEK_CLOSED` → conflicto. Riesgo aceptado: guardar un turno a la vez que se reduce el horario puede escapar a la comprobación (no hay bloqueo cruzado entre `ShiftRules` y el guard); ventana pequeña. `findByStoreFromWeek` carga en una sola consulta todos los turnos futuros de la tienda (aceptado; índice `ix_weekly_assignments_store_week`).
 - Seguridad (#27): resource server OAuth2 sin estado (`shared/infrastructure/config/SecurityConfig`, `@EnableMethodSecurity`).
   Todo exige `Authorization: Bearer` salvo `/actuator/health/**` y, solo con `springdoc.swagger-ui.enabled=true`,

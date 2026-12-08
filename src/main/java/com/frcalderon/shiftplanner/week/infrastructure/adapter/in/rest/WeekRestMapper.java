@@ -18,13 +18,16 @@ import com.frcalderon.shiftplanner.schedule.domain.EffectiveSchedule;
 import com.frcalderon.shiftplanner.shared.infrastructure.adapter.in.rest.v1.model.BalanceMovementResponse;
 import com.frcalderon.shiftplanner.shared.infrastructure.adapter.in.rest.v1.model.DayTotal;
 import com.frcalderon.shiftplanner.shared.infrastructure.adapter.in.rest.v1.model.EffectiveScheduleResponse;
+import com.frcalderon.shiftplanner.shared.infrastructure.adapter.in.rest.v1.model.RemovedEmployee;
 import com.frcalderon.shiftplanner.shared.infrastructure.adapter.in.rest.v1.model.ShiftResponse;
 import com.frcalderon.shiftplanner.shared.infrastructure.adapter.in.rest.v1.model.WeekAssignmentOverview;
 import com.frcalderon.shiftplanner.shared.infrastructure.adapter.in.rest.v1.model.WeekClosureResponse;
 import com.frcalderon.shiftplanner.shared.infrastructure.adapter.in.rest.v1.model.WeekOverviewResponse;
+import com.frcalderon.shiftplanner.shared.infrastructure.adapter.in.rest.v1.model.WeekPublicationResponse;
 import com.frcalderon.shiftplanner.shared.infrastructure.adapter.in.rest.v1.model.WeekTotals;
 import com.frcalderon.shiftplanner.week.domain.WeekClosureResult;
 import com.frcalderon.shiftplanner.week.domain.WeekOverview;
+import com.frcalderon.shiftplanner.week.domain.WeekPublicationResult;
 
 @Mapper(componentModel = "spring", unmappedTargetPolicy = ReportingPolicy.ERROR)
 interface WeekRestMapper {
@@ -38,7 +41,12 @@ interface WeekRestMapper {
 	@Mapping(target = "closed", expression = "java(overview.closure().isPresent())")
 	@Mapping(target = "closedAt", expression = "java(overview.closure().map(c -> toOffset(c.closedAt())).orElse(null))")
 	@Mapping(target = "closedBy", expression = "java(overview.closure().map(c -> c.closedBy()).orElse(null))")
+	@Mapping(target = "published", expression = "java(overview.publication().isPresent())")
+	@Mapping(target = "publishedAt", expression = "java(overview.publication().map(p -> toOffset(p.publishedAt())).orElse(null))")
+	@Mapping(target = "publishedBy", expression = "java(overview.publication().map(p -> p.publishedBy()).orElse(null))")
 	WeekOverviewResponse toResponse(WeekOverview overview);
+
+	RemovedEmployee toResponse(WeekOverview.RemovedEmployee removed);
 
 	@Mapping(target = "year", source = "week.year")
 	@Mapping(target = "week", source = "week.week")
@@ -62,6 +70,13 @@ interface WeekRestMapper {
 	@Mapping(target = "closedAt", source = "closure.closedAt")
 	@Mapping(target = "closedBy", source = "closure.closedBy")
 	WeekClosureResponse toResponse(WeekClosureResult result);
+
+	@Mapping(target = "storeId", source = "publication.storeId")
+	@Mapping(target = "year", source = "publication.week.year")
+	@Mapping(target = "week", source = "publication.week.week")
+	@Mapping(target = "publishedAt", source = "publication.publishedAt")
+	@Mapping(target = "publishedBy", source = "publication.publishedBy")
+	WeekPublicationResponse toResponse(WeekPublicationResult result);
 
 	@Mapping(target = "hours", source = "hoursAmount")
 	BalanceMovementResponse toResponse(BalanceMovement movement);

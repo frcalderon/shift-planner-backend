@@ -177,6 +177,91 @@ class WeekOverviewApiIT {
 		assertThat(withTen).isEqualTo(withThree);
 	}
 
+	@Test
+	void publicationStateAndPendingChangesFollowThePublication() {
+		var ana = createAssignment(storeId, "Ana", "ana@example.com", "8", 2099, 10);
+		var anaShift = shift(ana, 1, "09:00", "13:00");
+		var bea = createAssignment(storeId, "Bea", "bea@example.com", "8", 2099, 10);
+		var marta = createAssignment(storeId, "Marta", "marta@example.com", "8", 2099, 10);
+		var martaEmployee = jdbc.queryForObject("select employee_id::text from weekly_assignments where id = ?::uuid",
+				String.class, marta);
+
+		client.get().uri(WEEK_URI, storeId, 2099, 10).exchange().expectStatus().isOk().expectBody()
+				.jsonPath("$.published").isEqualTo(false)
+				.jsonPath("$.publishedAt").isEmpty()
+				.jsonPath("$.publishedBy").isEmpty()
+				.jsonPath("$.changedSincePublication").isEqualTo(false)
+				.jsonPath("$.removedEmployees.length()").isEqualTo(0)
+				.jsonPath("$.assignments[0].changedSincePublication").isEqualTo(false);
+
+		publish();
+
+		client.get().uri(WEEK_URI, storeId, 2099, 10).exchange().expectStatus().isOk().expectBody()
+				.jsonPath("$.published").isEqualTo(true)
+				.jsonPath("$.publishedAt").isNotEmpty()
+				.jsonPath("$.publishedBy").isEqualTo(TestTokens.ADMIN_USERNAME)
+				.jsonPath("$.changedSincePublication").isEqualTo(false)
+				.jsonPath("$.removedEmployees.length()").isEqualTo(0)
+				.jsonPath("$.assignments[0].changedSincePublication").isEqualTo(false)
+				.jsonPath("$.assignments[1].changedSincePublication").isEqualTo(false);
+
+		jdbc.update("update shifts set start_time = '10:00' where id = ?::uuid", anaShift);
+		jdbc.update("delete from weekly_assignments where id = ?::uuid", marta);
+		var carla = createAssignment(storeId, "Carla", "carla@example.com", "8", 2099, 10);
+
+		client.get().uri(WEEK_URI, storeId, 2099, 10).exchange().expectStatus().isOk().expectBody()
+				.jsonPath("$.changedSincePublication").isEqualTo(true)
+				.jsonPath("$.assignments.length()").isEqualTo(3)
+				.jsonPath("$.assignments[0].id").isEqualTo(ana)
+				.jsonPath("$.assignments[0].changedSincePublication").isEqualTo(true)
+				.jsonPath("$.assignments[1].id").isEqualTo(bea)
+				.jsonPath("$.assignments[1].changedSincePublication").isEqualTo(false)
+				.jsonPath("$.assignments[2].id").isEqualTo(carla)
+				.jsonPath("$.assignments[2].changedSincePublication").isEqualTo(true)
+				.jsonPath("$.removedEmployees.length()").isEqualTo(1)
+				.jsonPath("$.removedEmployees[0].employeeId").isEqualTo(martaEmployee)
+				.jsonPath("$.removedEmployees[0].employeeName").isEqualTo("Marta");
+
+		publish();
+
+		client.get().uri(WEEK_URI, storeId, 2099, 10).exchange().expectStatus().isOk().expectBody()
+				.jsonPath("$.published").isEqualTo(true)
+				.jsonPath("$.changedSincePublication").isEqualTo(false)
+				.jsonPath("$.removedEmployees.length()").isEqualTo(0)
+				.jsonPath("$.assignments[0].changedSincePublication").isEqualTo(false)
+				.jsonPath("$.assignments[1].changedSincePublication").isEqualTo(false)
+				.jsonPath("$.assignments[2].changedSincePublication").isEqualTo(false);
+	}
+
+	@Test
+	void numberOfStatementsStaysConstantWithPublicationAndRemovedEmployees() {
+		var removed = createAssignment(storeId, "Removed", "removed@example.com", "10", 2099, 10);
+		for (int i = 0; i < 3; i++) {
+			var assignment = createAssignment(storeId, "Emp" + i, "emp" + i + "@example.com", "10", 2099, 10);
+			shift(assignment, 1, "09:00", "13:00");
+		}
+		publish();
+		jdbc.update("delete from weekly_assignments where id = ?::uuid", removed);
+		var withThree = statementsOf(() -> client.get().uri(WEEK_URI, storeId, 2099, 10).exchange().expectStatus()
+				.isOk().expectBody().jsonPath("$.assignments.length()").isEqualTo(3)
+				.jsonPath("$.removedEmployees.length()").isEqualTo(1));
+
+		for (int i = 3; i < 10; i++) {
+			var assignment = createAssignment(storeId, "Emp" + i, "emp" + i + "@example.com", "10", 2099, 10);
+			shift(assignment, 1, "09:00", "13:00");
+		}
+		var withTen = statementsOf(() -> client.get().uri(WEEK_URI, storeId, 2099, 10).exchange().expectStatus()
+				.isOk().expectBody().jsonPath("$.assignments.length()").isEqualTo(10)
+				.jsonPath("$.removedEmployees.length()").isEqualTo(1));
+
+		assertThat(withThree).isPositive();
+		assertThat(withTen).isEqualTo(withThree);
+	}
+
+	private void publish() {
+		client.post().uri(WEEK_URI + "/publish", storeId, 2099, 10).exchange().expectStatus().isCreated();
+	}
+
 	private long statementsOf(Runnable request) {
 		var statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
 		statistics.clear();
@@ -217,10 +302,11 @@ class WeekOverviewApiIT {
 				.exchange().expectStatus().isCreated().expectBody().returnResult().getResponseBodyContent());
 	}
 
-	private void shift(String assignment, int day, String start, String end) {
-		client.post().uri("/api/v1/shifts").contentType(MediaType.APPLICATION_JSON)
+	private String shift(String assignment, int day, String start, String end) {
+		return id(client.post().uri("/api/v1/shifts").contentType(MediaType.APPLICATION_JSON)
 				.body("{\"assignmentId\":\"" + assignment + "\",\"dayOfWeek\":" + day + ",\"startTime\":\"" + start
-						+ "\",\"endTime\":\"" + end + "\"}").exchange().expectStatus().isCreated();
+						+ "\",\"endTime\":\"" + end + "\"}").exchange().expectStatus().isCreated().expectBody()
+				.returnResult().getResponseBodyContent());
 	}
 
 	private static String id(byte[] body) {

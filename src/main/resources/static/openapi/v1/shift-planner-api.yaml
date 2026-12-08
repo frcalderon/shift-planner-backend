@@ -643,6 +643,70 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalServerError'
+  /stores/{storeId}/weeks/{year}/{week}/publish:
+    parameters:
+      - $ref: '#/components/parameters/StoreIdPath'
+      - $ref: '#/components/parameters/IsoYear'
+      - $ref: '#/components/parameters/IsoWeekNumber'
+    post:
+      tags: [Weeks]
+      operationId: publishWeek
+      summary: Publish a planned week of a store
+      description: >-
+        Stores what is planned for the week as the published state (one snapshot per employee: contracted hours and
+        shifts) and notifies the affected employees by email after the commit (asynchronous, best effort). The first
+        publication notifies every assigned employee; publishing again notifies only employees that were added, whose
+        shifts or contracted hours changed since the last publication, or that were removed from the week (the
+        previous snapshot is replaced). Publishing without changes answers 201 with an empty `notifiedEmployeeIds` and
+        sends nothing. Errors, in order: 400 invalid week, 404 unknown store (403 for a manager of another store), 409
+        `WEEK_CLOSED`, 409 `WEEK_ALREADY_ENDED` (the Sunday has passed in the application time zone) and 409
+        `WEEK_WITHOUT_ASSIGNMENTS` (only when the week was never published). `publishedBy` is the authenticated user.
+        Concurrent publications of the same week are serialized.
+      responses:
+        '201':
+          description: Week published
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WeekPublicationResponse'
+              examples:
+                publication:
+                  $ref: '#/components/examples/WeekPublicationResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: >-
+            The week is closed (`WEEK_CLOSED`), has already ended (`WEEK_ALREADY_ENDED`) or has no assignments
+            (`WEEK_WITHOUT_ASSIGNMENTS`); all carry `storeId`, `year` and `week`
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/BusinessProblemDetail'
+              examples:
+                closed:
+                  $ref: '#/components/examples/WeekClosedProblem'
+                alreadyEnded:
+                  $ref: '#/components/examples/WeekAlreadyEndedProblem'
+                withoutAssignments:
+                  $ref: '#/components/examples/WeekWithoutAssignmentsProblem'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BusinessProblemDetail'
+              examples:
+                closed:
+                  $ref: '#/components/examples/WeekClosedProblem'
+                alreadyEnded:
+                  $ref: '#/components/examples/WeekAlreadyEndedProblem'
+                withoutAssignments:
+                  $ref: '#/components/examples/WeekWithoutAssignmentsProblem'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
   /employees/{employeeId}/balance/adjustments:
     parameters:
       - $ref: '#/components/parameters/EmployeeIdPath'
@@ -2247,7 +2311,7 @@ components:
           example: -8.50
     WeekAssignmentOverview:
       type: object
-      required: [id, employeeId, employeeName, contractedHours, plannedHours, difference, daysWorked, daysOff, version, shifts]
+      required: [id, employeeId, employeeName, contractedHours, plannedHours, difference, daysWorked, daysOff, version, changedSincePublication, shifts]
       properties:
         id:
           type: string
@@ -2287,14 +2351,29 @@ components:
           format: int64
           description: Send it in `If-Match` to update or delete the assignment
           example: 0
+        changedSincePublication:
+          type: boolean
+          description: Whether the assignment is new or its shifts or contracted hours differ from the last publication; `false` while the week has never been published
+          example: false
         shifts:
           type: array
           description: Ordered by day of week and start time
           items:
             $ref: '#/components/schemas/ShiftResponse'
+    RemovedEmployee:
+      type: object
+      required: [employeeId, employeeName]
+      properties:
+        employeeId:
+          type: string
+          format: uuid
+          example: 0198f2d0-3a5c-7e21-8f64-1b7c9d2e4a99
+        employeeName:
+          type: string
+          example: Marta Gil
     WeekOverviewResponse:
       type: object
-      required: [storeId, year, week, startDate, endDate, schedule, assignments, totals, closed, closedAt, closedBy]
+      required: [storeId, year, week, startDate, endDate, schedule, assignments, totals, closed, closedAt, closedBy, published, publishedAt, publishedBy, changedSincePublication, removedEmployees]
       properties:
         storeId:
           type: string
@@ -2340,6 +2419,28 @@ components:
           type: string
           nullable: true
           description: Who closed the week; `null` while it is open
+        published:
+          type: boolean
+          description: Whether the week has been published
+          example: false
+        publishedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: When the week was last published; `null` while it has never been published
+        publishedBy:
+          type: string
+          nullable: true
+          description: Who last published the week; `null` while it has never been published
+        changedSincePublication:
+          type: boolean
+          description: Whether the plan differs from the last publication (an assignment is new or changed, or an employee was removed); `false` while the week has never been published
+          example: false
+        removedEmployees:
+          type: array
+          description: Employees in the last publication that no longer have an assignment this week; empty when none
+          items:
+            $ref: '#/components/schemas/RemovedEmployee'
     WeekClosureResponse:
       type: object
       required: [storeId, year, week, closedAt, closedBy, movements]
@@ -2369,6 +2470,38 @@ components:
           description: One `WEEK_CLOSURE` movement per assignment whose difference is not zero (empty when every assignment matches)
           items:
             $ref: '#/components/schemas/BalanceMovementResponse'
+    WeekPublicationResponse:
+      type: object
+      required: [storeId, year, week, publishedAt, publishedBy, notifiedEmployeeIds]
+      properties:
+        storeId:
+          type: string
+          format: uuid
+          example: 0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
+        year:
+          type: integer
+          format: int32
+          example: 2026
+        week:
+          type: integer
+          format: int32
+          example: 50
+        publishedAt:
+          type: string
+          format: date-time
+          example: '2026-12-07T09:00:00.123456Z'
+        publishedBy:
+          type: string
+          description: Username of the authenticated user that published the week
+          example: admin
+        notifiedEmployeeIds:
+          type: array
+          description: >-
+            Employees an email is attempted for (delivery is best effort); empty when nothing changed since the last
+            publication
+          items:
+            type: string
+            format: uuid
   examples:
     StoreRequest:
       summary: Store data
@@ -2845,6 +2978,7 @@ components:
             daysWorked: 1
             daysOff: 6
             version: 0
+            changedSincePublication: false
             shifts:
               - id: 0198f2f3-8e4a-7b15-a3d9-6c0b1e2f7a85
                 assignmentId: 0198f2e1-5d3b-7a42-b6c8-2f9e0a7d1c34
@@ -2881,6 +3015,11 @@ components:
         closed: false
         closedAt: null
         closedBy: null
+        published: true
+        publishedAt: '2026-10-15T09:00:00.123456Z'
+        publishedBy: admin
+        changedSincePublication: false
+        removedEmployees: []
     WeekClosureResponse:
       summary: Week 43 of 2026 closed with one surplus movement
       value:
@@ -2900,6 +3039,41 @@ components:
             storeId: 0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
             createdAt: '2026-10-26T08:00:00.123456Z'
             createdBy: admin
+    WeekPublicationResponse:
+      summary: Week 50 of 2026 published, two employees notified
+      value:
+        storeId: 0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
+        year: 2026
+        week: 50
+        publishedAt: '2026-12-07T09:00:00.123456Z'
+        publishedBy: admin
+        notifiedEmployeeIds:
+          - 0198f2d0-3a5c-7e21-8f64-1b7c9d2e4a53
+          - 0198f2d0-5b8d-7f32-9a75-2c8dae3f5b64
+    WeekAlreadyEndedProblem:
+      summary: The week has already ended
+      value:
+        type: about:blank
+        title: Conflict
+        status: 409
+        detail: The week has already ended and cannot be published
+        instance: /api/v1/stores/0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70/weeks/2026/43/publish
+        code: WEEK_ALREADY_ENDED
+        storeId: 0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
+        year: 2026
+        week: 43
+    WeekWithoutAssignmentsProblem:
+      summary: The week has no assignments to publish
+      value:
+        type: about:blank
+        title: Conflict
+        status: 409
+        detail: The week has no assignments to publish
+        instance: /api/v1/stores/0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70/weeks/2026/50/publish
+        code: WEEK_WITHOUT_ASSIGNMENTS
+        storeId: 0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
+        year: 2026
+        week: 50
     WeekAlreadyClosedProblem:
       summary: The week is already closed
       value:

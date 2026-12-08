@@ -16,6 +16,8 @@ import com.frcalderon.shiftplanner.planning.domain.Shift;
 import com.frcalderon.shiftplanner.planning.domain.WeekPlanEntry;
 import com.frcalderon.shiftplanner.planning.domain.WeeklyAssignment;
 import com.frcalderon.shiftplanner.shared.domain.IsoWeek;
+import com.frcalderon.shiftplanner.week.domain.PublishedEmployee;
+import com.frcalderon.shiftplanner.week.domain.PublishedShift;
 
 class WeeklyScheduleEmailBuilderTest {
 
@@ -64,6 +66,68 @@ class WeeklyScheduleEmailBuilderTest {
 		assertThat(message.html()).doesNotContain("<script>").contains("&lt;script&gt;&quot;x&quot;&lt;/script&gt;",
 				"A&amp;B &lt;Tienda&gt;");
 		assertThat(message.text()).contains("<script>\"x\"</script>", "A&B <Tienda>");
+	}
+
+	@Test
+	void publishedScheduleListsShiftsDaysOffAndHoursWithoutBalanceOrDifference() {
+		var published = publishedWithSplitShift();
+
+		var message = builder.buildPublished("Centro", new IsoWeek(2026, 49), published,
+				new AssignmentHours(new BigDecimal("8.00"), new BigDecimal("12.00")), employee("Ana", "12.50"), true);
+
+		assertThat(message.to()).isEqualTo("ana@example.com");
+		assertThat(message.subject()).isEqualTo("Tu horario de la semana 2026-W49").doesNotContain("Ana");
+		assertThat(message.text()).contains("Hola Ana,", "Ya está publicado tu horario de la semana 49 de 2026",
+				"en Centro", "lunes 30 de noviembre de 2026: 09:00–13:00, 17:00–21:00",
+				"martes 1 de diciembre de 2026: 09:00–13:00", "miércoles 2 de diciembre de 2026: Libre",
+				"Horas contratadas: 8,00 h", "Horas planificadas: 12,00 h").doesNotContain("Saldo", "Diferencia");
+		assertThat(message.html()).contains("<td>lunes 30 de noviembre de 2026</td><td>09:00–13:00, 17:00–21:00</td>",
+				"<td>miércoles 2 de diciembre de 2026</td><td>Libre</td>", "Horas planificadas: 12,00 h")
+				.doesNotContain("Saldo", "Diferencia");
+	}
+
+	@Test
+	void republishedScheduleHasAnUpdatedSubjectAndIntro() {
+		var message = builder.buildPublished("Centro", new IsoWeek(2026, 49), publishedWithSplitShift(),
+				new AssignmentHours(new BigDecimal("8.00"), new BigDecimal("12.00")), employee("Ana", "0.00"), false);
+
+		assertThat(message.subject()).isEqualTo("Tu horario actualizado de la semana 2026-W49");
+		assertThat(message.text()).contains("ha cambiado", "horario actualizado");
+	}
+
+	@Test
+	void noShiftsEmailIsNeutralForNewRecipientsAndSaysNoLongerOtherwise() {
+		var first = builder.buildNoShifts("Centro", new IsoWeek(2026, 49), employee("Ana", "0.00"), true);
+		assertThat(first.subject()).isEqualTo("Tu horario de la semana 2026-W49");
+		assertThat(first.text()).contains("Hola Ana,", "No tienes turnos asignados esta semana", "semana 49 de 2026", "en Centro")
+				.doesNotContain("Saldo");
+		assertThat(first.html()).contains("No tienes turnos asignados esta semana", "<strong>Centro</strong>");
+
+		var later = builder.buildNoShifts("Centro", new IsoWeek(2026, 49), employee("Ana", "0.00"), false);
+		assertThat(later.subject()).isEqualTo("Tu horario actualizado de la semana 2026-W49");
+		assertThat(later.text()).contains("Ya no tienes turnos la semana 49 de 2026");
+	}
+
+	@Test
+	void publishedEmailsEscapeHtmlInNameAndStore() {
+		var schedule = builder.buildPublished("A&B <Tienda>", new IsoWeek(2026, 49), publishedWithSplitShift(),
+				new AssignmentHours(new BigDecimal("8.00"), new BigDecimal("12.00")),
+				employee("<script>x</script>", "0.00"), true);
+		var none = builder.buildNoShifts("A&B <Tienda>", new IsoWeek(2026, 49), employee("<script>x</script>", "0.00"),
+				true);
+
+		for (var message : List.of(schedule, none)) {
+			assertThat(message.html()).doesNotContain("<script>").contains("&lt;script&gt;x&lt;/script&gt;",
+					"A&amp;B &lt;Tienda&gt;");
+			assertThat(message.text()).contains("<script>x</script>", "A&B <Tienda>");
+		}
+	}
+
+	private static PublishedEmployee publishedWithSplitShift() {
+		return new PublishedEmployee(UUID.randomUUID(), new BigDecimal("8.00"),
+				List.of(new PublishedShift(DayOfWeek.MONDAY, LocalTime.of(17, 0), LocalTime.of(21, 0)),
+						new PublishedShift(DayOfWeek.MONDAY, LocalTime.of(9, 0), LocalTime.of(13, 0)),
+						new PublishedShift(DayOfWeek.TUESDAY, LocalTime.of(9, 0), LocalTime.of(13, 0))));
 	}
 
 	private static List<Shift> shifts() {

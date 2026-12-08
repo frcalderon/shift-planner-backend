@@ -4,11 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.math.BigDecimal;
 import java.time.DayOfWeek;
+import java.time.Instant;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 
 import org.junit.jupiter.api.Test;
 
@@ -32,6 +35,10 @@ class WeekOverviewTest {
 	private final EffectiveSchedule schedule = new EffectiveSchedule(week, EffectiveSchedule.Source.DEFAULT,
 			WeeklyHours.allClosed());
 
+	private static final Function<List<UUID>, Map<UUID, String>> NO_NAMES = ids -> {
+		throw new AssertionError("names must not be requested");
+	};
+
 	private static BigDecimal hours(String value) {
 		return new BigDecimal(value);
 	}
@@ -54,7 +61,7 @@ class WeekOverviewTest {
 
 	@Test
 	void emptyWeekHasSevenZeroDaysAndZeroTotals() {
-		var overview = WeekOverview.of(storeId, schedule, List.of(), Optional.empty());
+		var overview = WeekOverview.of(storeId, schedule, List.of(), Optional.empty(), Optional.empty(), NO_NAMES);
 
 		assertThat(overview.assignments()).isEmpty();
 		assertThat(overview.totals().days()).extracting(WeekOverview.DayTotal::day)
@@ -70,7 +77,7 @@ class WeekOverviewTest {
 	void splitShiftsAddUpOnTheirDayAndCountAsOneDayWorked() {
 		var ana = entry("Ana", "10", shift(MONDAY, "09:00", "13:00"), shift(MONDAY, "17:00", "21:00"));
 
-		var overview = WeekOverview.of(storeId, schedule, List.of(ana), Optional.empty());
+		var overview = WeekOverview.of(storeId, schedule, List.of(ana), Optional.empty(), Optional.empty(), NO_NAMES);
 
 		var item = overview.assignments().getFirst();
 		assertThat(item.hours().plannedHours()).isEqualTo(hours("8.00"));
@@ -86,7 +93,7 @@ class WeekOverviewTest {
 		var bea = entry("Bea", "20.50", shift(MONDAY, "09:00", "13:00"), shift(TUESDAY, "09:00", "10:30"));
 		var carlos = entry("Carlos", "5");
 
-		var overview = WeekOverview.of(storeId, schedule, List.of(ana, bea, carlos), Optional.empty());
+		var overview = WeekOverview.of(storeId, schedule, List.of(ana, bea, carlos), Optional.empty(), Optional.empty(), NO_NAMES);
 
 		var days = overview.totals().days();
 		assertThat(days.get(0).plannedHours()).isEqualTo(hours("8.25"));
@@ -101,7 +108,7 @@ class WeekOverviewTest {
 
 	@Test
 	void employeeWithoutShiftsHasZeroPlannedAllDaysOffAndFullNegativeDifference() {
-		var overview = WeekOverview.of(storeId, schedule, List.of(entry("Ana", "30")), Optional.empty());
+		var overview = WeekOverview.of(storeId, schedule, List.of(entry("Ana", "30")), Optional.empty(), Optional.empty(), NO_NAMES);
 
 		var item = overview.assignments().getFirst();
 		assertThat(item.hours().plannedHours()).isEqualTo(hours("0.00"));
@@ -115,11 +122,76 @@ class WeekOverviewTest {
 		var zoe = entry("Zoe", "1");
 		var ana = entry("Ana", "1");
 
-		var overview = WeekOverview.of(storeId, schedule, List.of(zoe, ana), Optional.empty());
+		var overview = WeekOverview.of(storeId, schedule, List.of(zoe, ana), Optional.empty(), Optional.empty(), NO_NAMES);
 
 		assertThat(overview.schedule()).isSameAs(schedule);
 		assertThat(overview.assignments()).extracting(WeekOverview.AssignmentOverview::employeeName)
 				.containsExactly("Zoe", "Ana");
+	}
+
+	private WeekPublication published(WeekPlanEntry... entries) {
+		return new WeekPublication(UUID.randomUUID(), storeId, week, Instant.parse("2026-10-15T09:00:00Z"), "admin",
+				List.of(entries).stream().map(PublishedEmployee::from).toList());
+	}
+
+	@Test
+	void neverPublishedWeekHasNoFlags() {
+		var overview = WeekOverview.of(storeId, schedule, List.of(entry("Ana", "10")), Optional.empty(),
+				Optional.empty(), NO_NAMES);
+
+		assertThat(overview.publication()).isEmpty();
+		assertThat(overview.changedSincePublication()).isFalse();
+		assertThat(overview.removedEmployees()).isEmpty();
+		assertThat(overview.assignments().getFirst().changedSincePublication()).isFalse();
+	}
+
+	@Test
+	void publishedWeekWithoutChangesHasNoFlags() {
+		var ana = entry("Ana", "10", shift(MONDAY, "09:00", "13:00"));
+		var publication = published(ana);
+
+		var overview = WeekOverview.of(storeId, schedule, List.of(ana), Optional.empty(), Optional.of(publication),
+				NO_NAMES);
+
+		assertThat(overview.publication()).contains(publication);
+		assertThat(overview.changedSincePublication()).isFalse();
+		assertThat(overview.assignments().getFirst().changedSincePublication()).isFalse();
+	}
+
+	@Test
+	void changedAndNewAssignmentsAreFlaggedAndTheWeekToo() {
+		var ana = entry("Ana", "10", shift(MONDAY, "09:00", "13:00"));
+		var bea = entry("Bea", "10");
+		var publication = published(ana, bea);
+		var anaMoved = new WeekPlanEntry(ana.assignment(), "Ana", List.of(new Shift(UUID.randomUUID(),
+				ana.assignment().id(), MONDAY, LocalTime.of(10, 0), LocalTime.of(13, 0), null)), ana.hours());
+		var carlos = entry("Carlos", "5");
+
+		var overview = WeekOverview.of(storeId, schedule, List.of(anaMoved, bea, carlos), Optional.empty(),
+				Optional.of(publication), NO_NAMES);
+
+		assertThat(overview.assignments()).extracting(WeekOverview.AssignmentOverview::changedSincePublication)
+				.containsExactly(true, false, true);
+		assertThat(overview.changedSincePublication()).isTrue();
+		assertThat(overview.removedEmployees()).isEmpty();
+	}
+
+	@Test
+	void removedEmployeesChangeTheWeekAndAreListedWithTheirNames() {
+		var ana = entry("Ana", "10");
+		var marta = entry("Marta", "10");
+		var publication = published(ana, marta);
+		var martaId = marta.assignment().employeeId();
+
+		var overview = WeekOverview.of(storeId, schedule, List.of(ana), Optional.empty(), Optional.of(publication),
+				ids -> {
+					assertThat(ids).containsExactly(martaId);
+					return Map.of(martaId, "Marta");
+				});
+
+		assertThat(overview.changedSincePublication()).isTrue();
+		assertThat(overview.assignments().getFirst().changedSincePublication()).isFalse();
+		assertThat(overview.removedEmployees()).containsExactly(new WeekOverview.RemovedEmployee(martaId, "Marta"));
 	}
 
 }

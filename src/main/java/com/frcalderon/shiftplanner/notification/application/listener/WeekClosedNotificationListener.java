@@ -7,7 +7,6 @@ import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.core.retry.RetryTemplate;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
@@ -15,8 +14,8 @@ import org.springframework.transaction.event.TransactionalEventListener;
 
 import com.frcalderon.shiftplanner.employee.application.usecase.ListEmployeesByIdUseCase;
 import com.frcalderon.shiftplanner.employee.domain.Employee;
+import com.frcalderon.shiftplanner.notification.application.service.EmailDelivery;
 import com.frcalderon.shiftplanner.notification.application.service.WeeklyScheduleEmailBuilder;
-import com.frcalderon.shiftplanner.notification.domain.EmailSender;
 import com.frcalderon.shiftplanner.planning.application.usecase.GetWeekPlanUseCase;
 import com.frcalderon.shiftplanner.planning.domain.WeekPlanEntry;
 import com.frcalderon.shiftplanner.store.application.usecase.GetStoreUseCase;
@@ -32,18 +31,15 @@ public class WeekClosedNotificationListener {
 	private final GetWeekPlanUseCase getWeekPlan;
 	private final ListEmployeesByIdUseCase listEmployees;
 	private final WeeklyScheduleEmailBuilder builder;
-	private final EmailSender sender;
-	private final RetryTemplate retry;
+	private final EmailDelivery delivery;
 
 	public WeekClosedNotificationListener(GetStoreUseCase getStore, GetWeekPlanUseCase getWeekPlan,
-			ListEmployeesByIdUseCase listEmployees, WeeklyScheduleEmailBuilder builder, EmailSender sender,
-			RetryTemplate mailRetryTemplate) {
+			ListEmployeesByIdUseCase listEmployees, WeeklyScheduleEmailBuilder builder, EmailDelivery delivery) {
 		this.getStore = getStore;
 		this.getWeekPlan = getWeekPlan;
 		this.listEmployees = listEmployees;
 		this.builder = builder;
-		this.sender = sender;
-		this.retry = mailRetryTemplate;
+		this.delivery = delivery;
 	}
 
 	@Async
@@ -65,32 +61,15 @@ public class WeekClosedNotificationListener {
 				.list(event.entries().stream().map(WeekClosedEvent.Entry::employeeId).distinct().toList()).stream()
 				.collect(Collectors.toMap(Employee::id, Function.identity()));
 		for (var entry : event.entries()) {
-			try {
-				var planEntry = plan.get(entry.assignmentId());
-				var employee = employees.get(entry.employeeId());
-				if (planEntry == null || employee == null) {
-					log.warn("No data to email employee {} for closure {}", entry.employeeId(), event.closureId());
-					continue;
-				}
-				var message = builder.build(storeName, event.week(), planEntry, employee);
-				retry.execute(() -> {
-					sender.send(message);
-					return null;
-				});
+			var planEntry = plan.get(entry.assignmentId());
+			var employee = employees.get(entry.employeeId());
+			if (planEntry == null || employee == null) {
+				log.warn("No data to email employee {} for closure {}", entry.employeeId(), event.closureId());
+				continue;
 			}
-			catch (Exception e) {
-				log.warn("Could not email employee {} for closure {}: {}", entry.employeeId(), event.closureId(),
-						rootCause(e).getClass().getSimpleName());
-			}
+			delivery.deliver(entry.employeeId(), "closure", event.closureId(),
+					() -> builder.build(storeName, event.week(), planEntry, employee));
 		}
-	}
-
-	private static Throwable rootCause(Throwable e) {
-		var cause = e;
-		while (cause.getCause() != null && cause.getCause() != cause) {
-			cause = cause.getCause();
-		}
-		return cause;
 	}
 
 }
