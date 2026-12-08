@@ -1,14 +1,14 @@
 ---
 slug: gh-71-publish-week
-state: checking  # draft | planned | implementing | checking | ready | closed | needs-decision
+state: ready  # draft | planned | implementing | checking | ready | closed | needs-decision
 size: L
 risk: medium            # migracion aditiva, contrato REST aditivo, concurrencia con edicion/cierre, PII en emails
 plan_approved: yes
 base: 7e4ea33
-candidate: ca407d7cc308ee22  # hash del candidato congelado (candidate.sh)
+candidate: b36e67276ca26b50  # hash del candidato congelado (candidate.sh)
 tests: pass  # pending | pass | fail
-review: pending  # pending | approved | approved-with-notes | changes-requested
-corrections: 0
+review: approved-with-notes  # pending | approved | approved-with-notes | changes-requested
+corrections: 1
 ---
 
 # GH-71 — Publicar una semana planificada y enviar a cada empleado su horario por adelantado
@@ -165,7 +165,13 @@ Las fases 2 y 3 son independientes entre si; ambas dependen de la 1. Una sola PR
   sin cambios responde 201 con lista vacia; la vista lista los removidos con su nombre.
 
 ## Recibo de revisión
-<pendiente>
+```
+base: 7e4ea33   candidate: b36e67276ca26b50   riesgo: medium
+tests: pass (./mvnw -q verify: 598 unit + 343 IT)
+veredicto: approved-with-notes (revisión opus sobre ca407d7cc308ee22; re-revisión acotada sonnet sobre b36e67276ca26b50)
+correcciones: 1 (fb5bc30: redacción del email por destinatario con `firstTime`; ConcurrencyIT con solape forzado; WeekPublicationJpaAdapterIT)
+notas: ConcurrencyIT no libera el lock en finally si falla la espera (acotado a 30 s); cuenta todos los advisory locks no concedidos de la BD (válido sin ITs en paralelo); el adapter IT no cuenta filas de turnos (cubierto por la comparación del dominio).
+```
 
 ## Registro
 - 2026-12-08 — creado y planificado (3 fases) sobre `develop` `7e4ea33`. `plan_approved: no`.
